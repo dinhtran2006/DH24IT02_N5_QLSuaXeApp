@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>{% block title %}Trung tâm sửa xe Hão Chèn{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM"
+            crossorigin="anonymous"></script>
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+<!-- Cột trái -->
+{% set header_left %}
+{% block btn_left %}
+<a href="/" class="btn btn-secondary fw-bold px-4 border border-white w-100">
+    Thoát
+</a>
+{% endblock %}
+{% endset %}
+
+<!-- Cột phải -->
+{% set header_right %}
+{% block btn_right %}
+<a href="/login" class="btn btn-success fw-bold px-4 border border-white w-100">
+    Đăng nhập
+</a>
+{% endblock %}
+{% endset %}
+
+{% include 'layout/header_public.html' %}
+
+{% block header_script %}
+<script>
+    // Khóa tạm các nút trên Header trong 0.5 giây mỗi khi vừa chuyển sang trang mới
+    const headerBtns = document.querySelectorAll('nav .btn');
+    headerBtns.forEach(btn => {
+        if (btn.tagName === 'BUTTON') btn.disabled = true;
+        else btn.classList.add('disabled');
+    });
+
+    setTimeout(() => {
+        headerBtns.forEach(btn => {
+            if (btn.tagName === 'BUTTON') btn.disabled = false;
+            else btn.classList.remove('disabled');
+        });
+    }, 500);
+</script>
+{% endblock %}
+
+<main class="container my-4">
+    {% block content %}{% endblock %}
+</main>
+
+{% block footer %}
+{% include 'layout/footer.html' %}
+{% endblock %}
+
+</body>
+</html>
