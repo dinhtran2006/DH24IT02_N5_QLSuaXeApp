@@ -1,11 +1,49 @@
-from sqlalchemy import Column, Integer, String, Float
-
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, Enum
+from sqlalchemy.orm import relationship
 from N5_QLSuaXeApp import db, app
+from enum import Enum as PyEnum
+from flask_login import UserMixin
 
 class BaseModel(db.Model):
     __abstract__ = True
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+
+#Cơ chế phân quyền thông qua Enum
+class TaiKhoanRole(PyEnum):
+    ADMIN = 1,
+    RECEPTIONIST = 2,
+    TECHNICIAN = 3,
+    CASHIER = 4,
+    CUSTOMER = 5
+
+class TrangThaiTaiKhoan(PyEnum):
+    ACTIVE = 'Hoạt động'
+    INACTIVE = 'Ngừng hoạt động'
+
+class NguoiDung(BaseModel):
+    hoTenND = Column(String(100), nullable=False)
+    soDT = Column(String(15), nullable=False)
+    loaiND = Column(String(50), nullable=False, default='Khách hàng')
+
+    # uselist=False giúp truy xuất nd.taiKhoan ra 1 object thay vì list
+    taiKhoan = relationship('TaiKhoan', backref='nguoiDung', lazy=True, uselist=False)
+
+class TaiKhoan(BaseModel, UserMixin):
+    username = Column(String(100), nullable=False, unique=True)
+    password = Column(String(100), nullable=False)
+    role = Column(Enum(TaiKhoanRole), nullable=False, default=TaiKhoanRole.CUSTOMER)
+    #Lấy value của Enum
+    trangThai = Column(Enum(TrangThaiTaiKhoan, values_callable=lambda obj: [e.value for e in obj]), nullable=False, default=TrangThaiTaiKhoan.ACTIVE)
+    avatar = Column(String(100), default="https://res.cloudinary.com/qvvspya8/image/upload/f_auto,q_auto/DefautAvatar")
+
+    nguoiDung_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False, unique=True)
+
+    #Lấy tên người dùng, làm ngắn gọn khi gọi current_user
+    #Property biến hàm name thành biểu thức thường VD: TaiKhoan.name thay vì .name()
+    @property
+    def name(self):
+        return self.nguoiDung.hoTenND if self.nguoiDung else self.username
 
 class HangMuc(BaseModel):
     tenHM = Column(String(100), nullable=False)
@@ -22,6 +60,15 @@ if __name__ == '__main__':
     with app.app_context():
         db.create_all()
 
+        # import hashlib
+        #
+        # nd = NguoiDung(hoTenND='Trần Công Đỉnh', soDT='0344760262', loaiND='Admin')
+        #
+        # tk = TaiKhoan(username='dinhtran2006',
+        #               password=str(hashlib.md5('123456'.encode('utf-8')).hexdigest()), role=TaiKhoanRole.ADMIN, nguoiDung=nd)
+        # db.session.add_all([nd, tk])
+        # db.session.commit()
+
         # hm1 = HangMuc(tenHM="Bảo dưỡng tổng quát", tienCong=150000, trangThai="Đang kinh doanh")
         # hm2 = HangMuc(tenHM="Thay bugi", tienCong=200000, trangThai="Đang kinh doanh")
         # hm3 = HangMuc(tenHM="Thay nhớt máy", tienCong=110000, trangThai="Đang kinh doanh")
@@ -31,14 +78,15 @@ if __name__ == '__main__':
         # hm7 = HangMuc(tenHM="Vệ sinh, phục hồi bình xăng con", tienCong=90000, trangThai="Đang kinh doanh")
         # hm8 = HangMuc(tenHM="Sửa hệ thống đề", tienCong=95000, trangThai="Ngừng kinh doanh")
         # db.session.add_all([hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8])
+        # db.session.commit()
 
         # lk1 = LinhKien(tenLK="Bugi NGK", giaNiemYet=85000, soLuongTonKho=40, trangThai="Đang kinh doanh")
         # lk2 = LinhKien(tenLK="Nhớt tổng hợp 10W-40 (1L)", giaNiemYet=145000, soLuongTonKho=65, trangThai="Đang kinh doanh")
         # lk3 = LinhKien(tenLK="Bộ bi nồi và dây curoa tay ga", giaNiemYet=320000, soLuongTonKho=18, trangThai="Đang kinh doanh")
         # lk4 = LinhKien(tenLK="Bố thắng đĩa trước", giaNiemYet=110000, soLuongTonKho=30, trangThai="Đang kinh doanh")
         # lk5 = LinhKien(tenLK="Bạc đạn bánh xe 6201", giaNiemYet=55000, soLuongTonKho=50, trangThai="Đang kinh doanh")
-        # lk6 = LinhKien(tenLK="Bộ kim xăng & ron bình xăng con", giaNiemYet=95000, soLuongTonKho=12, trangThai="Đang kinh doanh")
-        # lk7 = LinhKien(tenLK="Than đề & rơ-le đề", giaNiemYet=130000, soLuongTonKho=0, trangThai="Ngừng kinh doanh")
+        # lk6 = LinhKien(tenLK="Bộ kim xăng và ron bình xăng con", giaNiemYet=95000, soLuongTonKho=12, trangThai="Đang kinh doanh")
+        # lk7 = LinhKien(tenLK="Than đề và rơ-le đề", giaNiemYet=130000, soLuongTonKho=0, trangThai="Ngừng kinh doanh")
         # lk8 = LinhKien(tenLK="Gương xe máy", giaNiemYet=130000, soLuongTonKho=0, trangThai="Đang kinh doanh")
         # db.session.add_all([lk1, lk2, lk3, lk4, lk5, lk6, lk7, lk8])
         # db.session.commit()

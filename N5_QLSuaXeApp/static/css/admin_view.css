@@ -1,0 +1,40 @@
+/* Đổi màu thanh menu trên cùng từ đen sang xanh #45688e */
+.navbar-inverse,
+.navbar {
+    background-color: #45688e !important;
+    border-color: #365373 !important;
+}
+
+/* Chữ tên tiệm & các mục menu */
+.navbar-inverse .navbar-brand,
+.navbar-inverse .navbar-nav > li > a,
+.navbar .navbar-brand,
+.navbar .nav-link {
+    color: #ffffff !important;
+    font-weight: 600;
+}
+
+/* Màu nền tab đang được chọn hoặc khi rê chuột vào */
+.navbar-inverse .navbar-nav > .active > a,
+.navbar-inverse .navbar-nav > .active > a:hover,
+.navbar-inverse .navbar-nav > li > a:hover {
+    background-color: #34506e !important;
+    color: #ffffff !important;
+}
+
+/* Đổi màu tiêu đề bảng & link cột sang #45688e */
+h1, h2, h3,
+.table th a {
+    color: #45688e !important;
+}
+
+/* Đổi màu nút Save / Create chính sang #45688e */
+.btn-primary {
+    background-color: #45688e !important;
+    border-color: #45688e !important;
+}
+
+.btn-primary:hover {
+    background-color: #34506e !important;
+    border-color: #34506e !important;
+}

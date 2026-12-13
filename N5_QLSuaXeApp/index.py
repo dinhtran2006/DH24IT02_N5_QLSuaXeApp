@@ -24,4 +24,5 @@ def nhanVienTiepNhanUI_view():
 
 if __name__ == '__main__':
     with app.app_context():
+        from N5_QLSuaXeApp import admin
         app.run(debug=True)
