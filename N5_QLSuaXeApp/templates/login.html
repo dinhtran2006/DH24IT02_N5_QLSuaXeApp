@@ -3,5 +3,62 @@
 {% block title %}Đăng nhập{% endblock %}
 
 {% block content %}
-<h1 class="text-center mt-2" >ĐĂNG NHẬP NGƯỜI DÙNG</h1>
+<h1 class="fw-bold text-uppercase text-center mt-2"
+    style="color: #45688e;
+           text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 2px 6px rgba(0,0,0,0.18);">
+    ĐĂNG NHẬP NGƯỜI DÙNG
+</h1>
+
+<div class="card-body p-4 bg-light mt-5 col-12 col-md-7 col-lg-5 mx-auto">
+    <form method="post" action="/login">
+        <!-- Tên đăng nhập -->
+        <div class="mb-3">
+            <label for="username" class="form-label fw-semibold" style="color: #45688e;">
+                Tên đăng nhập
+            </label>
+            <input type="text"
+                   class="form-control"
+                   id="username"
+                   name="username"
+                   value="{{ request.form.get('username', '') }}"
+                   placeholder="Nhập tên đăng nhập..."
+                   required
+                   autofocus>
+        </div>
+
+        <!-- Mật khẩu -->
+        <div class="mb-4">
+            <label for="password" class="form-label fw-semibold" style="color: #45688e;">
+                Mật khẩu
+            </label>
+            <div class="input-group">
+                <input type="password"
+                       class="form-control"
+                       id="password"
+                       name="password"
+                       placeholder="Nhập mật khẩu..."
+                       required>
+
+                <button class="btn btn-outline-secondary bg-white toggle-password d-flex align-items-center"
+                        type="button"
+                        title="Hiện/Ẩn mật khẩu">
+                    <img src="{{ url_for('static', filename='images/HidePassword.png') }}"
+                         data-show="{{ url_for('static', filename='images/ShowPassword.png') }}"
+                         data-hide="{{ url_for('static', filename='images/HidePassword.png') }}"
+                         alt="Toggle Password"
+                         style="width: 20px; height: 20px; object-fit: contain;">
+                </button>
+            </div>
+        </div>
+
+        <div class="text-center small">
+            <span class="text-muted">Bạn là khách hàng chưa có tài khoản?</span>
+            <a href="/register" class="fw-bold text-decoration-none" style="color: #45688e;">
+                Đăng ký ngay tài khoản khách hàng
+            </a>
+        </div>
+    </form>
+</div>
+
+<script src="{{ url_for('static', filename='js/toggle.js') }}"></script>
 {% endblock %}

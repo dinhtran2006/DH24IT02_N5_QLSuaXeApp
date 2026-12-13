@@ -3,12 +3,96 @@
 {% block title %}Đăng ký{% endblock %}
 
 <!-- Bên phải -->
-{% block btn_right %}
+{% block h_right %}
 <a href="/register" class="btn btn-danger fw-bold px-3 border border-white w-100">
     Đăng ký khách hàng
 </a>
 {% endblock %}
 
 {% block content %}
-<h1 class="text-center mt-2" >ĐĂNG KÝ TÀI KHOẢN KHÁCH HÀNG</h1>
+<h1 class="fw-bold text-uppercase text-center mt-2"
+    style="color: #45688e;
+           text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 2px 6px rgba(0,0,0,0.18);">
+    ĐĂNG KÝ TÀI KHOẢN KHÁCH HÀNG
+</h1>
+
+<div class="card-body p-4 bg-light mt-4 mb-4 rounded-3 shadow-sm border col-12 col-md-8 col-lg-6 mx-auto">
+    <form>
+        <!-- Họ và tên -->
+        <div class="mb-3">
+            <label for="hoTen" class="form-label fw-semibold" style="color: #45688e;">
+                Họ và tên <span class="text-danger">*</span>
+            </label>
+            <input type="text"
+                   class="form-control"
+                   id="hoTen"
+                   name="hoTen"
+                   placeholder="Nhập họ và tên..."
+                   autofocus>
+        </div>
+
+        <!-- Số điện thoại & Email nằm cùng 1 hàng trên màn hình rộng -->
+        <div class="row">
+            <div class="mb-3">
+                <label for="sdt" class="form-label fw-semibold" style="color: #45688e;">
+                    Số điện thoại <span class="text-danger">*</span>
+                </label>
+                <input type="tel"
+                       class="form-control"
+                       id="sdt"
+                       name="sdt"
+                       placeholder="Nhập số điện thoại...">
+            </div>
+        </div>
+
+        <!-- Tên đăng nhập -->
+        <div class="mb-3">
+            <label for="username" class="form-label fw-semibold" style="color: #45688e;">
+                Tên đăng nhập <span class="text-danger">*</span>
+            </label>
+            <input type="text"
+                   class="form-control"
+                   id="username"
+                   name="username"
+                   placeholder="Nhập tên đăng nhập...">
+        </div>
+
+        <!-- Mật khẩu và Xác nhận mật khẩu -->
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="password" class="form-label fw-semibold" style="color: #45688e;">
+                    Mật khẩu <span class="text-danger">*</span>
+                </label>
+                <input type="text"
+                       class="form-control"
+                       id="password"
+                       name="password"
+                       placeholder="Nhập mật khẩu...">
+            </div>
+
+            <div class="col-md-6 mb-4">
+                <label for="confirm_password" class="form-label fw-semibold" style="color: #45688e;">
+                    Xác nhận mật khẩu <span class="text-danger">*</span>
+                </label>
+                <input type="text"
+                       class="form-control"
+                       id="confirm_password"
+                       name="confirm_password"
+                       placeholder="Nhập lại mật khẩu...">
+            </div>
+
+            <!-- Ảnh đại diện (Avatar) -->
+            <div class="mb-3">
+                <label for="avatar" class="form-label fw-semibold" style="color: #45688e;">
+                    Ảnh đại diện
+                </label>
+                <input type="file"
+                       class="form-control"
+                       id="avatar"
+                       name="avatar"
+                       accept="image/*">
+            </div>
+        </div>
+    </form>
+</div>
 {% endblock %}

@@ -13,7 +13,7 @@
 
 <!-- Cột trái -->
 {% set header_left %}
-{% block btn_left %}
+{% block h_left %}
 <a href="/" class="btn btn-secondary fw-bold px-4 border border-white w-100">
     Thoát
 </a>
@@ -22,7 +22,7 @@
 
 <!-- Cột phải -->
 {% set header_right %}
-{% block btn_right %}
+{% block h_right %}
 <a href="/login" class="btn btn-success fw-bold px-4 border border-white w-100">
     Đăng nhập
 </a>
@@ -32,21 +32,7 @@
 {% include 'layout/header_public.html' %}
 
 {% block header_script %}
-<script>
-    // Khóa tạm các nút trên Header trong 0.5 giây mỗi khi vừa chuyển sang trang mới
-    const headerBtns = document.querySelectorAll('nav .btn');
-    headerBtns.forEach(btn => {
-        if (btn.tagName === 'BUTTON') btn.disabled = true;
-        else btn.classList.add('disabled');
-    });
-
-    setTimeout(() => {
-        headerBtns.forEach(btn => {
-            if (btn.tagName === 'BUTTON') btn.disabled = false;
-            else btn.classList.remove('disabled');
-        });
-    }, 500);
-</script>
+<script src="{{ url_for('static', filename='js/disableAndEnableButton.js') }}"></script>
 {% endblock %}
 
 <main class="container my-4">

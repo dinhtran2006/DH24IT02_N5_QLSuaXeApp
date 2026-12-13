@@ -3,14 +3,14 @@
 {% block title %}Trang tổng quan chung{% endblock %}
 
 <!-- Bên trái -->
-{% block btn_left %}
+{% block h_left %}
 <a href="/login" class="btn btn-success fw-bold px-4 border border-white w-100">
     Đăng nhập
 </a>
 {% endblock %}
 
 <!-- Bên phải -->
-{% block btn_right %}
+{% block h_right %}
 <a href="/register" class="btn btn-danger fw-bold px-3 border border-white w-100">
     Đăng ký tài khoản khách hàng
 </a>
@@ -19,10 +19,32 @@
 {% block content %}
 <div class="text-center mb-4">
     <h1 class="fw-bold text-uppercase"
-    style="color: #45688e;
-           text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 2px 6px rgba(0,0,0,0.18);">TRUNG TÂM SỬA XE CHẼN HÀO</h1>
+        style="color: #45688e;
+           text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 2px 6px rgba(0,0,0,0.18);">
+        TRUNG TÂM SỬA XE CHẼN HÀO</h1>
     <h2 class="fw-bold text-uppercase">Bảng giá dịch vụ và Linh kiện</h2>
     <p class="text-muted">Người dùng vui lòng đăng nhập hoặc đăng ký để sử dụng và thực hiện các tính năng riêng</p>
+</div>
+
+<div class="mt-4 pt-3 pb-3 px-4 rounded-3 text-center shadow-sm"
+     style="background: linear-gradient(135deg, #f4f8fc 0%, #e9f0f8 100%); border: 1px solid #d0dfef;">
+    <h5 class="fw-bold text-uppercase mb-2" style="color: #45688e; letter-spacing: 0.5px;">
+        Giải pháp quản lý và chăm sóc xe toàn diện
+    </h5>
+    <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 gap-md-3 mt-2">
+        <span class="badge rounded-pill px-3 py-2 fw-semibold bg-white border"
+              style="color: #45688e; font-size: 0.9rem;">
+            ✓ Minh bạch quy trình
+        </span>
+        <span class="badge rounded-pill px-3 py-2 fw-semibold bg-white border"
+              style="color: #45688e; font-size: 0.9rem;">
+            ✓ Chuẩn xác chi phí
+        </span>
+        <span class="badge rounded-pill px-3 py-2 fw-semibold bg-white border"
+              style="color: #45688e; font-size: 0.9rem;">
+            ✓ Tận tâm trên từng km
+        </span>
+    </div>
 </div>
 
 <div class="row g-4">
@@ -44,19 +66,20 @@
             <div class="card-body p-0" style="max-height: 255px; overflow-y: auto;">
                 <table class="table table-striped table-hover mb-0 align-middle">
                     <thead class="table-light sticky-top">
-                        <tr>
-                            <th style="width: 10%;">STT</th>
-                            <th>Tên hạng mục</th>
-                            <th class="text-end" style="width: 30%;">Tiền công</th>
-                        </tr>
+                    <tr>
+                        <th style="width: 10%;">STT</th>
+                        <th>Tên hạng mục</th>
+                        <th class="text-end" style="width: 30%;">Tiền công</th>
+                    </tr>
                     </thead>
                     <tbody>
-                        {# Sau này thay bằng vòng lặp {% for hm in hang_mucs %} #}
-                        <tr>
-                            <td>1</td>
-                            <td>Bảo dưỡng tổng quát</td>
-                            <td class="text-end fw-semibold">150.000 đ</td>
-                        </tr>
+                    {% for hm in hangMucs %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td>{{ hm.tenHM }}</td>
+                        <td class="text-end fw-semibold">{{ hm.tienCong }} VND</td>
+                    </tr>
+                    {% endfor %}
                     </tbody>
                 </table>
             </div>
@@ -81,19 +104,20 @@
             <div class="card-body p-0" style="max-height: 255px; overflow-y: auto;">
                 <table class="table table-striped table-hover mb-0 align-middle">
                     <thead class="table-light sticky-top">
-                        <tr>
-                            <th style="width: 10%;">STT</th>
-                            <th>Tên linh kiện</th>
-                            <th class="text-end" style="width: 28%;">Đơn giá</th>
-                        </tr>
+                    <tr>
+                        <th style="width: 10%;">STT</th>
+                        <th>Tên linh kiện</th>
+                        <th class="text-end" style="width: 28%;">Đơn giá</th>
+                    </tr>
                     </thead>
                     <tbody>
-                        {# Sau này thay bằng vòng lặp {% for lk in linh_kiens %} #}
-                        <tr>
-                            <td>1</td>
-                            <td>Nhớt tổng hợp 10W-40</td>
-                            <td class="text-end fw-semibold">145.000 đ</td>
-                        </tr>
+                    {% for lk in linhKiens %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td>{{ lk.tenLK }}</td>
+                        <td class="text-end fw-semibold">{{ lk.giaNiemYet }} VND</td>
+                    </tr>
+                    {% endfor %}
                     </tbody>
                 </table>
             </div>

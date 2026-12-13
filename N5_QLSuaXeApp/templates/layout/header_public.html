@@ -1,18 +1,17 @@
 <nav class="navbar py-2 shadow-sm text-white" style="background-color: #93b0d0;">
     <div class="container-fluid">
         <div class="row w-100 align-items-center mx-0">
-            <!--Set button trái thẻ này và xài safe để tự động mã hóa nút button thành giao diện hợp lệ-->
+            <!--Set button/nội dung trái thẻ này và xài safe để tự động mã hóa nút button thành giao diện hợp lệ-->
             <div class="col-4 text-start">{{ header_left | safe }}</div>
 
             <div class="col-4 text-center">
-                <a href="/" class="navbar-brand m-0 bg-white px-3 py-1 rounded d-inline-block">
-                    <img src="{{ url_for('static', filename='images/LogoChenHao.png') }}"
-                         alt="Logo Trung tâm sửa xe"
-                         style="width: 160px; height: 90px; object-fit: contain;">
-                </a>
+                <img src="{{ url_for('static', filename='images/LogoChenHao.png') }}"
+                     alt="Logo Trung tâm sửa xe Chẽn Hào"
+                     class="bg-white px-3 py-1 rounded d-inline-block"
+                     style="width: 160px; height: 90px; object-fit: contain; box-sizing: content-box;">
             </div>
 
-            <!--Set button phải thẻ này-->
+            <!--Set button/nội dung phải thẻ này-->
             <div class="col-4 text-end">{{ header_right | safe }}</div>
         </div>
     </div>
