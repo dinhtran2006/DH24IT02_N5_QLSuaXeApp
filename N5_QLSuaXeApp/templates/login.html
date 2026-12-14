@@ -16,8 +16,19 @@
 </h1>
 
 <div class="card-body p-4 bg-light mt-5 col-12 col-md-7 col-lg-5 mx-auto">
-    <!-- Khai báo id ở đây để lấy các text thỏa dkien -->
-    <form id="login-form" method="post" action="/login">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% for category, msg in messages %}
+    <div class="alert alert-{{ category }} py-2 text-center fw-semibold">
+        {{ msg }}
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    <!-- Khai báo id ở đây để lấy các text thỏa dkien và liên kết với button đăng nhập -->
+    <form id="login-form" method="post" action="/login?next={{ request.args.get('next', '') }}">
 
         <!-- Tên đăng nhập -->
         <div class="mb-3">
@@ -28,7 +39,7 @@
                    class="form-control"
                    id="username"
                    name="username"
-                   value="{{ request.form.get('username', '') }}"
+                   value="{{ session.pop('old_username', '') }}"
                    placeholder="Nhập tên đăng nhập..."
                    required
                    autofocus>

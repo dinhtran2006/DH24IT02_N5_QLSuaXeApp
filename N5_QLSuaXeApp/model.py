@@ -23,7 +23,7 @@ class TrangThaiTaiKhoan(PyEnum):
 
 class NguoiDung(BaseModel):
     hoTenND = Column(String(100), nullable=False)
-    soDT = Column(String(15), nullable=False)
+    soDT = Column(String(15), nullable=False, unique=True)
     loaiND = Column(String(50), nullable=False, default='Khách hàng')
 
     # uselist=False giúp truy xuất nd.taiKhoan ra 1 object thay vì list
