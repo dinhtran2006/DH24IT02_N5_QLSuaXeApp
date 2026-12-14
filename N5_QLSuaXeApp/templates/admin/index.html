@@ -1,0 +1,93 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+
+{% if current_user.is_authenticated %}
+
+<div class="card shadow-sm rounded-3 p-4 mt-4 col-12 col-md-9 col-lg-7 mx-auto"
+     style="background: linear-gradient(135deg, #f4f8fc 0%, #e9f0f8 100%); border: 1px solid #d0dfef;">
+    <div class="row align-items-center g-3">
+        <div class="col-12 col-sm-auto text-center">
+            <img src="{{ current_user.avatar }}"
+                 alt="Avatar"
+                 class="rounded-circle shadow-sm"
+                 style="width: 85px; height: 85px; object-fit: cover; border: 3px solid #45688e;">
+        </div>
+        <div class="col-12 col-sm text-center text-sm-start">
+            <span class="badge rounded-pill px-3 py-1 mb-2 text-white fw-semibold"
+                  style="background-color: #45688e;">
+                Quản trị viên
+            </span>
+            <h4 class="fw-bold mb-1 text-dark">
+                Chào <span style="color: #45688e;">{{ current_user.name }}</span>!
+            </h4>
+            <p class="text-muted small mb-0">
+                Tên đăng nhập: <strong>{{ current_user.username }}</strong> • Trung tâm sửa xe Chẽn Hào
+            </p>
+        </div>
+    </div>
+</div>
+
+{% else %}
+
+<h1 class="fw-bold text-uppercase text-center mt-2"
+    style="color: #45688e;
+           text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 2px 6px rgba(0,0,0,0.18);">
+    ĐĂNG NHẬP QUẢN TRỊ
+</h1>
+
+<div class="card-body p-4 bg-light mt-4 col-12 col-md-7 col-lg-5 mx-auto border rounded">
+    <form method="post" action="/login">
+        <!-- Tên đăng nhập -->
+        <div class="mb-3">
+            <label for="username" class="form-label fw-semibold" style="color: #45688e;">
+                Tên đăng nhập
+            </label>
+            <input type="text"
+                   class="form-control"
+                   id="username"
+                   name="username"
+                   value="{{ session.pop('old_username', '') }}"
+                   placeholder="Nhập tên đăng nhập quản trị..."
+                   required
+                   autofocus>
+        </div>
+
+        <!-- Mật khẩu -->
+        <div class="mb-4">
+            <label for="password" class="form-label fw-semibold" style="color: #45688e;">
+                Mật khẩu
+            </label>
+            <div class="input-group">
+                <input type="password"
+                       class="form-control"
+                       id="password"
+                       name="password"
+                       placeholder="Nhập mật khẩu..."
+                       required>
+
+                <button class="btn btn-outline-secondary bg-white toggle-password d-flex align-items-center"
+                        type="button"
+                        title="Hiện/Ẩn mật khẩu">
+                    <img src="{{ url_for('static', filename='images/HidePassword.png') }}"
+                         data-show="{{ url_for('static', filename='images/ShowPassword.png') }}"
+                         data-hide="{{ url_for('static', filename='images/HidePassword.png') }}"
+                         alt="Toggle Password"
+                         style="width: 20px; height: 20px; object-fit: contain;">
+                </button>
+            </div>
+        </div>
+
+        <button type="submit"
+                class="btn text-white fw-bold w-100"
+                style="background-color: #45688e; border-color: #45688e;">
+            Đăng nhập
+        </button>
+    </form>
+</div>
+
+{% endif %}
+
+<script src="{{ url_for('static', filename='js/toggle.js') }}"></script>
+
+{% endblock %}

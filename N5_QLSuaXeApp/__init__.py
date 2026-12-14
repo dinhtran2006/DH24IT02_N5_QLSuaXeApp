@@ -2,6 +2,8 @@ from flask import Flask
 
 from flask_sqlalchemy import SQLAlchemy
 
+from flask_login import LoginManager
+
 app = Flask(__name__)
 
 app.secret_key = 'CHENSDDSHIYGY@YUSDIUHHOUIO*&**^^*&&%&^JSDDSHISDYGSDGYUSDYGUHAO'
@@ -10,3 +12,4 @@ app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://root:trancongdinh1@loca
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = True
 
 db = SQLAlchemy(app)
+login = LoginManager(app=app)

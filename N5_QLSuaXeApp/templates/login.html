@@ -2,6 +2,12 @@
 
 {% block title %}Đăng nhập{% endblock %}
 
+{% block h_right %}
+<button type="submit" form="login-form" class="btn btn-success fw-bold px-4 border border-white w-100">
+    Đăng nhập
+</button>
+{% endblock %}
+
 {% block content %}
 <h1 class="fw-bold text-uppercase text-center mt-2"
     style="color: #45688e;
@@ -10,7 +16,9 @@
 </h1>
 
 <div class="card-body p-4 bg-light mt-5 col-12 col-md-7 col-lg-5 mx-auto">
-    <form method="post" action="/login">
+    <!-- Khai báo id ở đây để lấy các text thỏa dkien -->
+    <form id="login-form" method="post" action="/login">
+
         <!-- Tên đăng nhập -->
         <div class="mb-3">
             <label for="username" class="form-label fw-semibold" style="color: #45688e;">
@@ -51,6 +59,7 @@
             </div>
         </div>
 
+        <!-- Đăng ký KH -->
         <div class="text-center small">
             <span class="text-muted">Bạn là khách hàng chưa có tài khoản?</span>
             <a href="/register" class="fw-bold text-decoration-none" style="color: #45688e;">
