@@ -1,0 +1,74 @@
+{% extends 'layout/base_public.html' %}
+
+{% block h_left %}
+<div class="text-white">
+    <h4 class="fw-bold mb-1">
+        {% block page_title %}Trang làm việc của nhân viên hoặc trang chung cho khách hàng{% endblock %}
+    </h4>
+    <p class="mb-1 small" style="opacity: 0.95;">
+        {% block page_subtitle %}{% endblock %}
+    </p>
+    <div class="fw-bold small">
+        <i class="bi bi-clock me-1"></i>
+        <span id="live-clock">00:00:00 00/00/0000</span>
+    </div>
+</div>
+{% endblock %}
+
+{% block h_right %}
+
+<!-- Giúp việt hóa cho kiểu Enum-->
+{% set role_names = {
+'RECEPTIONIST': 'Nhân viên tiếp nhận',
+'TECHNICIAN': 'Kỹ thuật viên',
+'CASHIER': 'Thu ngân',
+'CUSTOMER': 'Khách hàng',
+'ADMIN': 'Quản trị viên'
+} %}
+
+<div class="d-flex align-items-center justify-content-end gap-3">
+    <div class="text-end text-white">
+        <div class="fw-bold">
+            <!-- Ở đây role.name trả về giá trị bên trái Enum (Còn .value là gtr bên phải enum) -->
+            {{ role_names.get(current_user.role.name, 'Người dùng') }}
+        </div>
+        <div>
+            {{ current_user.name }}
+        </div>
+    </div>
+
+    <!-- Avatar + Dropdown Profile & Đăng xuất -->
+    <div class="dropdown">
+        <button class="btn p-0 border-0 shadow-none"
+                type="button"
+                id="userMenuButton"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                title="Tài khoản">
+            <img src="{{ current_user.avatar }}"
+                 alt="Avatar"
+                 class="rounded border border-2 border-white bg-light"
+                 style="width: 64px; height: 64px; object-fit: cover; cursor: pointer;">
+        </button>
+
+        <ul class="dropdown-menu dropdown-menu-end shadow mt-2" aria-labelledby="userMenuButton">
+            <li class="px-3 py-1 text-muted small">
+                @{{ current_user.username }}
+            </li>
+            <li>
+                <hr class="dropdown-divider">
+            </li>
+            <li>
+                <a class="dropdown-item" href="/profile">Hồ sơ cá nhân</a>
+            </li>
+            <li>
+                <a class="dropdown-item text-danger fw-bold" href="/logout">Đăng xuất</a>
+            </li>
+        </ul>
+    </div>
+</div>
+{% endblock %}
+
+{% block header_script %}
+<script src="{{ url_for('static', filename='js/realClock.js') }}"></script>
+{% endblock %}

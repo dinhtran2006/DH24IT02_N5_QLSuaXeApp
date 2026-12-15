@@ -2,7 +2,7 @@
 
 {% block body %}
 
-{% if current_user.is_authenticated %}
+{% if current_user.is_authenticated and current_user.role.name == 'ADMIN' %}
 
 <div class="card shadow-sm rounded-3 p-4 mt-4 col-12 col-md-9 col-lg-7 mx-auto"
      style="background: linear-gradient(135deg, #f4f8fc 0%, #e9f0f8 100%); border: 1px solid #d0dfef;">

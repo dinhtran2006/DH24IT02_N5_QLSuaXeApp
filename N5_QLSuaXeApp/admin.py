@@ -3,7 +3,7 @@ from wtforms.validators import DataRequired
 from flask_admin.contrib.sqla import ModelView
 from wtforms.fields.numeric import FloatField
 from flask_admin import BaseView, expose
-from flask import redirect
+from flask import redirect, request
 
 from sqlalchemy import func
 
@@ -174,15 +174,17 @@ class TaiKhoanView(BaseAdminView):
     def edit_form(self, obj=None):
         #obj ở đây là Tài khoản (form có sẵn các dữ liệu tài khoản)
         form = super().edit_form(obj)
-        form.role.choices = [
-            (TaiKhoanRole.RECEPTIONIST.name, 'Nhân viên tiếp nhận'),
-            (TaiKhoanRole.TECHNICIAN.name, 'Kỹ thuật viên'),
-            (TaiKhoanRole.CASHIER.name, 'Thu ngân'),
-            (TaiKhoanRole.CUSTOMER.name, 'Khách hàng')
-        ]
 
-        #Kiểm tra có tài khoản và gán họ tên + sdt vào form
-        if obj and obj.nguoiDung:
+        #Không cho edit username va role của tkhoan
+        if hasattr(form, 'username'):
+            del form.username
+        if hasattr(form, 'role'):
+            del form.role
+
+        # Chỉ đổ dữ liệu cũ vào form khi mở trang (GET), tránh ghi đè dữ liệu mới khi bấm Lưu (POST)
+        #Get ở đây là nhấn biểu tượng mở form edit còn "post" ở đây là không cho dl cũ ghi lên dữ liệu mới
+        #Gán họ tên và soDT vào form
+        if request.method == 'GET' and obj and obj.nguoiDung:
             form.hoTenND.data = obj.nguoiDung.hoTenND
             form.soDT.data = obj.nguoiDung.soDT
 
@@ -190,16 +192,15 @@ class TaiKhoanView(BaseAdminView):
 
     # 4. Tự động băm mật khẩu trước khi lưu và gán loaiND khi edit/tạo (model ở đây là TaiKhoan)
     def on_model_change(self, form, model, is_created):
-        so_dt = form.soDT.data.strip()
+        soDT = form.soDT.data.strip()
 
         # Thêm no_autoflush để tránh SQLAlchemy tự INSERT TaiKhoan khi chưa có nguoiDung_id
         with db.session.no_autoflush:
             # Kiểm tra xem SĐT đã tồn tại ở người dùng khác chưa
-            query = NguoiDung.query.filter(NguoiDung.soDT == so_dt)
+            query = NguoiDung.query.filter(NguoiDung.soDT == soDT)
             if not is_created and model.nguoiDung:
                 # Nếu đang Edit thì loại trừ chính bản thân người dùng hiện tại ra
                 query = query.filter(NguoiDung.id != model.nguoiDung.id)
-
             if query.first():
                 raise ValidationError('Số điện thoại này đã tồn tại trong hệ thống!')
 

@@ -7,7 +7,7 @@ from N5_QLSuaXeApp import app, dao, login
 # Login user đóng vai trò ghi nhận user vào session
 from flask_login import login_user, logout_user, login_required, current_user
 
-from N5_QLSuaXeApp.model import TaiKhoanRole
+from N5_QLSuaXeApp.model import TaiKhoanRole, TrangThaiTaiKhoan
 
 # Khai báo trang đăng nhập mặc định khi dùng @login_required
 login.login_view = 'login_view'
@@ -35,7 +35,6 @@ def role_required(*allowed_roles):
         @login_required
         def decorated_function(*args, **kwargs):
             if current_user.role not in allowed_roles:
-                flash('Bạn không có quyền truy cập vào trang này!', 'warning')
 
                 #Cố tình gõ link thì trả về trang người dùng đó hoặc home "/" nếu lỗi gì đó
                 return redirect(ROLE_REDIRECTS.get(current_user.role, '/'))
@@ -68,32 +67,42 @@ def login_view():
 def login_process():
     username = request.form.get('username')
     password = request.form.get('password')
+    #Cổng admin
+    is_admin_portal = bool(request.referrer and '/admin' in request.referrer)
 
     taiKhoan = dao.authenticate(username, password)
     if taiKhoan:
+        # 1. Chặn tài khoản bị ngừng hoạt động
+        if taiKhoan.trangThai != TrangThaiTaiKhoan.ACTIVE:
+            flash('Tài khoản đã bị ngừng hoạt động!', 'danger')
+            return redirect('/admin' if is_admin_portal else '/login')
+
+        # 2. Chặn đăng nhập chéo cổng
+        if is_admin_portal and taiKhoan.role != TaiKhoanRole.ADMIN:
+            flash('Tài khoản này không có quyền quản trị!', 'danger')
+            return redirect('/admin')
+
+        if not is_admin_portal and taiKhoan.role == TaiKhoanRole.ADMIN:
+            flash('Tài khoản quản trị vui lòng đăng nhập tại trang /admin!', 'warning')
+            return redirect('/login')
+
         login_user(taiKhoan)
 
-        # Ưu tiên 1: Nếu có tham số next trên URL thì chuyển tới trang đó (Mở rộng sau này nếu cho ng dùng bấm chức năng trước khi đăng nhập)
+        #Nếu có nhập đường dẫn cho next thì trả về next
         next = request.args.get('next')
         if next:
             return redirect(next)
 
-        # Ưu tiên 2: Nếu không có next thì điều hướng theo vai trò (role)
-        # Phải "/" là đưa về lại trang chủ (defaut)
+        #Còn không thì trả về bình thường theo role nếu không vướng các điều kiện trên
         return redirect(ROLE_REDIRECTS.get(taiKhoan.role, '/'))
 
     else:
-        # Lưu tạm vào session để phục vụ value của admin bên đăng nhập do redirect làm mất
+        #Lưu tên đăng nhập khi load web login hoặc đăng nhập admin
         session['old_username'] = username
         flash('Đăng nhập thất bại! Vui lòng kiểm tra lại thông tin', 'danger')
 
-        # Sai ở cổng nào thì quay lại đúng cổng đó (/admin hoặc /login)
-        # referer chứa url trên thanh địa chỉ trước khi bấm Đăng nhập
-        if request.referrer and '/admin' in request.referrer:
-            return redirect('/admin')
-
-        # Trả về trang đang đứng trước đăng nhập (Có thể là login hoặc trang khác)
-        return redirect(request.referrer or '/login')
+        #Nếu không có tài khoản trả về cổng/trang trước khi nhấn đăng nhập
+        return redirect('/admin' if is_admin_portal else (request.referrer or '/login'))
 
 
 @app.route('/logout')
