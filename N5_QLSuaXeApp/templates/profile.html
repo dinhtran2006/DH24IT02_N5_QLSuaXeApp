@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thông tin cá nhân</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- css riêng cho trang Profile -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/profile_view.css') }}">
+</head>
+<body>
+    {% set role_labels = {
+        'ADMIN': 'Quản trị viên',
+        'RECEPTIONIST': 'Nhân viên tiếp nhận',
+        'TECHNICIAN': 'Kỹ thuật viên',
+        'CASHIER': 'Thu ngân',
+        'CUSTOMER': 'Khách hàng'
+    } %}
+
+    <div class="profile-wrapper">
+        <!-- Ảnh đại diện + Họ tên + Username -->
+        <div class="text-center mb-4">
+            <img src="{{ current_user.avatar }}"
+                 alt="Ảnh đại diện"
+                 class="profile-avatar mb-3">
+
+            <h3 class="fw-bold text-white mb-1">
+                {{ current_user.nguoiDung.hoTenND if current_user.nguoiDung else current_user.username }}
+            </h3>
+
+            <p class="profile-username mb-0">
+                @{{ current_user.username }}
+            </p>
+        </div>
+
+        <!-- Thông báo flash -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="w-100 mb-3" style="max-width: 560px;">
+            {% for category, msg in messages %}
+            <div class="alert alert-{{ category }} py-2 text-center fw-semibold mb-2">
+                {{ msg }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- Form vuông nền trắng chứa các thông tin còn lại -->
+        <div class="profile-card mb-4">
+            <div class="mb-3">
+                <label class="form-label fw-semibold" style="color: #45688e;">Số điện thoại</label>
+                <input type="text"
+                       class="form-control bg-light"
+                       value="{{ current_user.nguoiDung.soDT if current_user.nguoiDung else 'Chưa cập nhật' }}"
+                       readonly>
+            </div>
+
+            <!-- Current_user.name thứ hai là trả về một vai trò khác nếu tương lai mở rộng -->
+            <div class="mb-3">
+                <label class="form-label fw-semibold" style="color: #45688e;">Vai trò</label>
+                <input type="text"
+                       class="form-control bg-light"
+                       value="{{ role_labels.get(current_user.role.name, current_user.role.name) }}"
+                       readonly>
+            </div>
+
+            <div class="mb-0">
+                <label class="form-label fw-semibold" style="color: #45688e;">Trạng thái tài khoản</label>
+                <input type="text"
+                       class="form-control bg-light"
+                       value="{{ current_user.trangThai.value }}"
+                       readonly>
+            </div>
+        </div>
+
+        <!-- 2 Button -->
+        <div class="d-flex justify-content-center gap-3 w-100 mt-auto pt-2" style="max-width: 560px;">
+            <a href="{{ back_url }}" class="btn btn-back-home flex-fill py-2">
+                Trở về trang chủ
+            </a>
+
+            <!-- Form chỉnh sửa sẽ nổi lên form profile -->
+            <button type="button"
+                    class="btn btn-edit-profile flex-fill py-2"
+                    data-bs-toggle="modal"
+                    data-bs-target="#editProfileModal">
+                Chỉnh sửa thông tin
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal Chỉnh sửa thông tin -->
+    <div class="modal fade" id="editProfileModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                    <h5 class="modal-title fw-bold">Chỉnh sửa thông tin cá nhân</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <form method="post" action="/profile/edit" enctype="multipart/form-data">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="soDT" class="form-label fw-semibold" style="color: #45688e;">
+                                Số điện thoại <span class="text-danger">*</span>
+                            </label>
+                            <input type="tel"
+                                   class="form-control"
+                                   id="soDT"
+                                   name="soDT"
+                                   value="{{ current_user.nguoiDung.soDT if current_user.nguoiDung else '' }}"
+                                   required>
+                        </div>
+
+                        <div class="mb-2">
+                            <label for="avatar" class="form-label fw-semibold" style="color: #45688e;">
+                                Đổi ảnh đại diện (bỏ trống nếu giữ ảnh cũ)
+                            </label>
+                            <input type="file"
+                                   class="form-control"
+                                   id="avatar"
+                                   name="avatar"
+                                   accept="image/*">
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" class="btn btn-edit-profile">Lưu thay đổi</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

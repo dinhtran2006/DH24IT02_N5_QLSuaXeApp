@@ -118,6 +118,37 @@ def register_view():
     return render_template('register.html')
 
 
+@app.route('/register', methods=['post'])
+def register_process():
+    username = request.form.get('username')
+    password = request.form.get('password')
+    confirm_password = request.form.get('confirm_password')
+    soDT = request.form.get('soDT')
+
+    if not password or not confirm_password or password != confirm_password:
+        flash("Mật khẩu không hợp lệ!", 'danger')
+    elif dao.check_existing_soDT(soDT):
+        flash("Số điện thoại này đã đăng ký tài khoản!", 'danger')
+    elif dao.check_existing_username(username):
+        flash("Username đã tồn tại!", 'danger')
+    else:
+        #Không thể dùng del vì form trả về kiểu Immutable
+        data = request.form.to_dict()
+        data.pop('confirm_password', None)
+        avatar = request.files.get('avatar')
+
+        try:
+            #Key và value
+            dao.add_taiKhoan(**data, avatar=avatar)
+        except Exception as ex:
+            flash('Hệ thống xảy ra lỗi! Vui lòng thử lại sau', 'danger')
+        #Đăng ký thành công thì về trang login
+        else:
+            return redirect('/login')
+
+    return redirect('/register')
+
+
 @login.user_loader
 def load_taiKhoan(taiKhoan_id):
     # Lưu id cho current user nhìn vào để biết trạng thái đăng nhập
@@ -147,6 +178,32 @@ def kyThuatVien_view():
 def thuNgan_view():
     return render_template('nguoiDung/thuNganUI.html')
 
+
+@app.route('/profile')
+@login_required
+def profile_view():
+    back_url = ROLE_REDIRECTS.get(current_user.role, '/')
+    return render_template('profile.html', back_url=back_url)
+
+@app.route('/profile/edit', methods=['post'])
+@login_required
+def edit_profile_process():
+    soDT = request.form.get('soDT', '').strip()
+    avatar = request.files.get('avatar')
+
+    if not soDT:
+        flash('Vui lòng nhập số điện thoại!', 'danger')
+    #exclude_id là người dùng đang edit đã có thông tin người dùng
+    elif dao.check_existing_soDT(soDT, exclude_id=current_user.nguoiDung.id if current_user.nguoiDung else None):
+        flash('Số điện thoại này đã được tài khoản khác sử dụng!', 'danger')
+    else:
+        try:
+            dao.update_profile(current_user, soDT, avatar=avatar)
+            flash('Cập nhật thông tin thành công!', 'success')
+        except Exception as ex:
+            flash('Hệ thống xảy ra lỗi! Vui lòng thử lại sau.', 'danger')
+
+    return redirect('/profile')
 
 if __name__ == '__main__':
     with app.app_context():

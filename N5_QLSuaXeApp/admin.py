@@ -4,14 +4,13 @@ from flask_admin.contrib.sqla import ModelView
 from wtforms.fields.numeric import FloatField
 from flask_admin import BaseView, expose
 from flask import redirect, request
-
-from sqlalchemy import func
+from flask_admin.contrib.sqla.filters import BaseSQLAFilter
 
 from N5_QLSuaXeApp import app, db
 
 from flask_admin import Admin, AdminIndexView
 
-from N5_QLSuaXeApp.model import HangMuc, LinhKien, TaiKhoanRole, TaiKhoan, NguoiDung
+from N5_QLSuaXeApp.model import HangMuc, LinhKien, TaiKhoanRole, TaiKhoan, NguoiDung, TrangThaiTaiKhoan
 
 from flask_login import current_user, logout_user
 
@@ -20,6 +19,39 @@ import hashlib
 #Set css cho trang Home của admin
 class MyAdminIndexView(AdminIndexView):
     extra_css = ['/static/css/admin_view.css']
+
+#XÂY DỰNG PHÉP LỌC CHO QUẢN LÝ TÀI KHOẢN VÌ CÓ ENUM
+class FilterRole(BaseSQLAFilter):
+    #Khi nhấn apply sẽ so sánh bằng với giá trị value của Enum
+    def apply(self, query, value, alias=None):
+        #TaiKhoanRole[value] đang so sánh role trong bộ enum TaiKhoanRole
+        return query.filter(TaiKhoan.role == TaiKhoanRole[value])
+
+    #Danh sách chỉ còn operation là bằng (phép so sánh chỉ còn bằng)
+    def operation(self):
+        return 'bằng'
+
+    #Chỉ lọc 4 vai trò trừ admin
+    def get_options(self, view):
+        return [
+            (TaiKhoanRole.RECEPTIONIST.name, 'Nhân viên tiếp nhận'),
+            (TaiKhoanRole.TECHNICIAN.name, 'Kỹ thuật viên'),
+            (TaiKhoanRole.CASHIER.name, 'Thu ngân'),
+            (TaiKhoanRole.CUSTOMER.name, 'Khách hàng')
+        ]
+
+class FilterTrangThai(BaseSQLAFilter):
+    def apply(self, query, value, alias=None):
+        #Ngoặc tròn (value) vì enum mang giá trị là chuỗi
+        return query.filter(TaiKhoan.trangThai == TrangThaiTaiKhoan(value))
+
+    def operation(self):
+        return 'bằng'
+
+    def get_options(self, view):
+        #t.value trái là giá trị gửi lên thanh url do apply, bên phải là giá trị chuỗi của enum mà ng dùng thấy khi dropdown
+        #Duyệt t trong tttk và lấy value của t ra để trả về cho url và thanh option
+        return [(t.value, t.value) for t in TrangThaiTaiKhoan]
 
 class BaseAdminView(ModelView):
     extra_css = ['/static/css/admin_view.css']
@@ -45,6 +77,7 @@ class HangMucView(BaseAdminView):
     column_searchable_list = ['tenHM']
     column_filters = ['tenHM', 'tienCong']
     extra_css = ['/static/css/admin_view.css']
+    can_delete = False
 
     form_overrides = {
         'tienCong': FloatField
@@ -91,6 +124,8 @@ class LinhKienView(BaseAdminView):
         ]
     }
 
+    can_delete = False
+
     # Xử lý trạng thái hợp lý khi thêm linh kiện
     def on_model_change(self, form, model, is_created):
         #Tránh để trống ô là None, model.soLuongTonKho chỉ lấy giá trị hợp lệ
@@ -116,7 +151,11 @@ class TaiKhoanView(BaseAdminView):
     column_list = ['id', 'nguoiDung.hoTenND', 'nguoiDung.soDT', 'username', 'role', 'trangThai']
     column_searchable_list = ['username']
 
-    column_filters = ['role', 'trangThai']
+    #Sử dụng filter đã được ghi đè
+    column_filters = [
+        FilterRole(column=TaiKhoan.role, name='Vai trò'),
+        FilterTrangThai(column=TaiKhoan.trangThai, name='Trạng thái')
+    ]
 
     #Dùng cho edit/create
     form_columns = ['hoTenND', 'soDT', 'username', 'password', 'role', 'trangThai']
@@ -143,13 +182,17 @@ class TaiKhoanView(BaseAdminView):
         'trangThai': 'Trạng thái'
     }
 
+    can_delete = False
+
+    # page_size = 2
+
     #1. Chỉ hiện danh sách tài khoản thuộc 3 vai trò nhân viên (ẩn ADMIN và CUSTOMER)
     def get_query(self):
         #Các super đều là đại diện của ModelView
         #get_query giống db.session.query
         return super().get_query().filter(TaiKhoan.role != TaiKhoanRole.ADMIN)
 
-    #Phân trang (Flask-admin có sẵn) chỉ cần cung cấp số trang thôi
+    #Phân trang (Flask-admin có sẵn) chỉ cần cung cấp số trang thôi. Mặc định phân 20 items một trang
     def get_count_query(self):
         return super().get_count_query().filter(TaiKhoan.role != TaiKhoanRole.ADMIN)
 
@@ -204,14 +247,9 @@ class TaiKhoanView(BaseAdminView):
             if query.first():
                 raise ValidationError('Số điện thoại này đã tồn tại trong hệ thống!')
 
-        # Xác định loại người dùng dựa theo role đang chọn
-        #So sánh với enum hoặc chuỗi
-        is_khach_hang = (model.role == TaiKhoanRole.CUSTOMER or model.role == 'CUSTOMER')
-        loai_nd = 'Khách hàng' if is_khach_hang else 'Nhân viên'
-
         #Tạo tài khoản mới
         if is_created:
-            nd = NguoiDung(hoTenND=form.hoTenND.data.strip(), soDT=form.soDT.data.strip(), loaiND=loai_nd)
+            nd = NguoiDung(hoTenND=form.hoTenND.data.strip(), soDT=form.soDT.data.strip(), loaiND='Nhân viên')
             db.session.add(nd)
             model.nguoiDung = nd
 
@@ -219,7 +257,6 @@ class TaiKhoanView(BaseAdminView):
         elif model.nguoiDung:
             model.nguoiDung.hoTenND = form.hoTenND.data.strip()
             model.nguoiDung.soDT = form.soDT.data.strip()
-            model.nguoiDung.loaiND = loai_nd
 
         #Băm mật khẩu
         if form.password.data:
@@ -228,6 +265,8 @@ class TaiKhoanView(BaseAdminView):
             if is_created or len(raw_pwd) != 32:
                 model.password = hashlib.md5(raw_pwd.encode('utf-8')).hexdigest()
 
+        #Supder ở đây để kéo theo lớp cha (TaiKhoanView -> BaseAdminView -> ModelView)
+        #Dùng cho sau này có mở rộng lớp cha thì ở đây vẫn kéo theo được
         return super().on_model_change(form, model, is_created)
 
 

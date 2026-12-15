@@ -35,7 +35,7 @@ class TaiKhoan(BaseModel, UserMixin):
     role = Column(Enum(TaiKhoanRole), nullable=False, default=TaiKhoanRole.CUSTOMER)
     #Lấy value của Enum
     trangThai = Column(Enum(TrangThaiTaiKhoan, values_callable=lambda obj: [e.value for e in obj]), nullable=False, default=TrangThaiTaiKhoan.ACTIVE)
-    avatar = Column(String(100), default="https://res.cloudinary.com/qvvspya8/image/upload/f_auto,q_auto/DefautAvatar")
+    avatar = Column(String(255), default="https://res.cloudinary.com/qvvspya8/image/upload/f_auto,q_auto/DefautAvatar")
 
     nguoiDung_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False, unique=True)
 

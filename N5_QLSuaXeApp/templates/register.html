@@ -4,9 +4,9 @@
 
 <!-- Bên phải -->
 {% block h_right %}
-<a href="/register" class="btn btn-danger fw-bold px-3 border border-white w-100">
+<button type="submit" form="register-form" class="btn btn-danger fw-bold px-3 border border-white w-100">
     Đăng ký khách hàng
-</a>
+</button>
 {% endblock %}
 
 {% block content %}
@@ -17,7 +17,17 @@
 </h1>
 
 <div class="card-body p-4 bg-light mt-4 mb-4 rounded-3 shadow-sm border col-12 col-md-8 col-lg-6 mx-auto">
-    <form>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% for category, msg in messages %}
+    <div class="alert alert-{{ category }} py-2 text-center fw-semibold">{{ msg }}</div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    <!--enctype giúp gửi đc cả avatar (tập tin file) vì avatar là chọn file chứ không thuần text-->
+    <form id="register-form" method="post" action="/register" enctype="multipart/form-data">
         <!-- Họ và tên -->
         <div class="mb-3">
             <label for="hoTen" class="form-label fw-semibold" style="color: #45688e;">
@@ -26,12 +36,13 @@
             <input type="text"
                    class="form-control"
                    id="hoTen"
-                   name="hoTen"
+                   name="hoTenND"
                    placeholder="Nhập họ và tên..."
+                   required
                    autofocus>
         </div>
 
-        <!-- Số điện thoại & Email nằm cùng 1 hàng trên màn hình rộng -->
+        <!-- Số điện thoại -->
         <div class="row">
             <div class="mb-3">
                 <label for="sdt" class="form-label fw-semibold" style="color: #45688e;">
@@ -40,8 +51,9 @@
                 <input type="tel"
                        class="form-control"
                        id="sdt"
-                       name="sdt"
-                       placeholder="Nhập số điện thoại...">
+                       name="soDT"
+                       placeholder="Nhập số điện thoại..."
+                       required>
             </div>
         </div>
 
@@ -54,7 +66,8 @@
                    class="form-control"
                    id="username"
                    name="username"
-                   placeholder="Nhập tên đăng nhập...">
+                   placeholder="Nhập tên đăng nhập..."
+                   required>
         </div>
 
         <!-- Mật khẩu và Xác nhận mật khẩu -->
@@ -67,7 +80,8 @@
                        class="form-control"
                        id="password"
                        name="password"
-                       placeholder="Nhập mật khẩu...">
+                       placeholder="Nhập mật khẩu..."
+                       required>
             </div>
 
             <div class="col-md-6 mb-4">
@@ -78,20 +92,28 @@
                        class="form-control"
                        id="confirm_password"
                        name="confirm_password"
-                       placeholder="Nhập lại mật khẩu...">
+                       placeholder="Nhập lại mật khẩu..."
+                       required>
             </div>
+        </div>
 
-            <!-- Ảnh đại diện (Avatar) -->
-            <div class="mb-3">
-                <label for="avatar" class="form-label fw-semibold" style="color: #45688e;">
-                    Ảnh đại diện
-                </label>
-                <input type="file"
-                       class="form-control"
-                       id="avatar"
-                       name="avatar"
-                       accept="image/*">
-            </div>
+        <div class="mb-4">
+            <label for="avatar" class="form-label fw-semibold" style="color: #45688e;">
+                Ảnh đại diện
+            </label>
+            <input type="file"
+                   class="form-control"
+                   id="avatar"
+                   name="avatar"
+                   accept="image/*">
+        </div>
+
+        <!-- Đăng nhập ngay -->
+        <div class="text-center small">
+            <span class="text-muted">Bạn đã có tài khoản?</span>
+            <a href="/login" class="fw-bold text-decoration-none" style="color: #45688e;">
+                Đăng nhập ngay
+            </a>
         </div>
     </form>
 </div>
