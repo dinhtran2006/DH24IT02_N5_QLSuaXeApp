@@ -54,6 +54,11 @@ def update_profile(taiKhoan, soDT, avatar=None):
 
     db.session.commit()
 
+def update_password(taiKhoan, new_password):
+    taiKhoan.password = str(hashlib.md5(new_password.strip().encode('utf-8')).hexdigest())
+
+    db.session.commit()
+
 def add_taiKhoan(hoTenND, soDT, username, password, avatar):
     nd = NguoiDung(hoTenND=hoTenND.strip(), soDT=soDT.strip())
 

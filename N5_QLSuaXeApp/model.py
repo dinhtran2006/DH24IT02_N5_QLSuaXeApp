@@ -1,8 +1,9 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, Enum
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, Enum, DateTime
 from sqlalchemy.orm import relationship
 from N5_QLSuaXeApp import db, app
 from enum import Enum as PyEnum
 from flask_login import UserMixin
+from datetime import datetime
 
 class BaseModel(db.Model):
     __abstract__ = True
@@ -11,10 +12,10 @@ class BaseModel(db.Model):
 
 #Cơ chế phân quyền thông qua Enum
 class TaiKhoanRole(PyEnum):
-    ADMIN = 1,
-    RECEPTIONIST = 2,
-    TECHNICIAN = 3,
-    CASHIER = 4,
+    ADMIN = 1
+    RECEPTIONIST = 2
+    TECHNICIAN = 3
+    CASHIER = 4
     CUSTOMER = 5
 
 class TrangThaiTaiKhoan(PyEnum):
@@ -27,7 +28,14 @@ class NguoiDung(BaseModel):
     loaiND = Column(String(50), nullable=False, default='Khách hàng')
 
     # uselist=False giúp truy xuất nd.taiKhoan ra 1 object thay vì list
+    #QH: 1-1
     taiKhoan = relationship('TaiKhoan', backref='nguoiDung', lazy=True, uselist=False)
+
+    #QH: 1-N
+    dsXe = relationship('Xe', backref='khachHang', lazy=True)
+
+    #Chỉ có 1 bộ quy định
+    quyDinh = relationship('QuyDinh', backref='quanLy', lazy=True, uselist=False)
 
 class TaiKhoan(BaseModel, UserMixin):
     username = Column(String(100), nullable=False, unique=True)
@@ -44,6 +52,20 @@ class TaiKhoan(BaseModel, UserMixin):
     @property
     def name(self):
         return self.nguoiDung.hoTenND if self.nguoiDung else self.username
+
+class Xe(BaseModel):
+    #Một xe chỉ có 1 biển số duy nhất
+    bienSo = Column(String(30), nullable=False, unique=True)
+    loaiXe = Column(String(50), nullable=False)
+
+    khachHang_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False)
+
+class QuyDinh(BaseModel):
+    thueVAT = Column(Float, default=0)
+    soXeToiDa = Column(Integer, default=30)
+    ngayThayDoi = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    quanLy_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False)
 
 class HangMuc(BaseModel):
     tenHM = Column(String(100), nullable=False)
@@ -87,6 +109,11 @@ if __name__ == '__main__':
         # lk5 = LinhKien(tenLK="Bạc đạn bánh xe 6201", giaNiemYet=55000, soLuongTonKho=50, trangThai="Đang kinh doanh")
         # lk6 = LinhKien(tenLK="Bộ kim xăng và ron bình xăng con", giaNiemYet=95000, soLuongTonKho=12, trangThai="Đang kinh doanh")
         # lk7 = LinhKien(tenLK="Than đề và rơ-le đề", giaNiemYet=130000, soLuongTonKho=0, trangThai="Ngừng kinh doanh")
-        # lk8 = LinhKien(tenLK="Gương xe máy", giaNiemYet=130000, soLuongTonKho=0, trangThai="Đang kinh doanh")
+        # lk8 = LinhKien(tenLK="Gương xe máy", giaNiemYet=130000, soLuongTonKho=0, trangThai="Hết hàng")
+        # lk9 = LinhKien(tenLK="Ruột xe máy", giaNiemYet=100000, soLuongTonKho=0, trangThai="Hết hàng")
         # db.session.add_all([lk1, lk2, lk3, lk4, lk5, lk6, lk7, lk8])
+        # db.session.commit()
+
+        # qd = QuyDinh(thueVAT=0.1, soXeToiDa=30, quanLy_id=1)
+        # db.session.add(qd)
         # db.session.commit()

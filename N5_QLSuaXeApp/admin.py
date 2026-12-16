@@ -10,7 +10,7 @@ from N5_QLSuaXeApp import app, db
 
 from flask_admin import Admin, AdminIndexView
 
-from N5_QLSuaXeApp.model import HangMuc, LinhKien, TaiKhoanRole, TaiKhoan, NguoiDung, TrangThaiTaiKhoan
+from N5_QLSuaXeApp.model import HangMuc, LinhKien, TaiKhoanRole, TaiKhoan, NguoiDung, TrangThaiTaiKhoan, QuyDinh
 
 from flask_login import current_user, logout_user
 
@@ -98,6 +98,12 @@ class HangMucView(BaseAdminView):
         ]
     }
 
+    def on_model_change(self, form, model, is_created):
+        tienCong = form.tienCong.data
+        if tienCong is None or tienCong < 0:
+            raise ValidationError('Giá trị cho tiền công không hợp lệ!')
+
+
 class LinhKienView(BaseAdminView):
     column_list = ['id', 'tenLK', 'giaNiemYet', 'soLuongTonKho', 'trangThai']
     column_sortable_list = ['id', 'tenLK', 'giaNiemYet', 'soLuongTonKho', 'trangThai']
@@ -128,11 +134,67 @@ class LinhKienView(BaseAdminView):
 
     # Xử lý trạng thái hợp lý khi thêm linh kiện
     def on_model_change(self, form, model, is_created):
+        giaNiemYet = form.giaNiemYet.data
+        if giaNiemYet is None or giaNiemYet < 0:
+            raise ValidationError('Giá trị cho đơn giá không hợp lệ!')
+
+        #Xử lý nếu nhập số lượng nhỏ hơn 0
+        soLuongLK = model.soLuongTonKho
+        if soLuongLK is None or soLuongLK < 0:
+            raise ValidationError('Số lượng linh kiện không hợp lệ!')
+
         #Tránh để trống ô là None, model.soLuongTonKho chỉ lấy giá trị hợp lệ
-        qty = model.soLuongTonKho or 0
+        qty = soLuongLK or 0
 
         if (model.trangThai or '').lower() != "ngừng kinh doanh":
             model.trangThai = "Hết hàng" if qty == 0 else "Đang kinh doanh"
+
+class QuyDinhView(BaseAdminView):
+    column_list = ['thueVAT', 'soXeToiDa', 'ngayThayDoi', 'quanLy.taiKhoan.username']
+
+    can_delete = False
+    can_create = False
+
+    #Không cho sort theo cột vì chỉ có 1 bộ quy định thôi
+    column_sortable_list = ()
+
+    column_labels = {
+        'thueVAT': 'Thuế VAT',
+        'soXeToiDa': 'Số xe tối đa',
+        'ngayThayDoi': 'Ngày thay đổi',
+        'quanLy.taiKhoan.username': 'Quản lý thay đổi'
+    }
+
+    #Truyền lambda: view, context, model, p (Đối tượng view, ngữ cảnh (ở đây không sdung), bản ghi QuyDinh, Tên cột đang được định dạng)
+    #Dùng chỉ để format thêm dấu @ vô trước username của quản lý
+    column_formatters = {
+        'quanLy.taiKhoan.username': lambda v, c, m, p: f"@{m.quanLy.taiKhoan.username}" if (
+                    m.quanLy and m.quanLy.taiKhoan) else ''
+    }
+
+    form_overrides = {
+        'thueVAT': FloatField
+    }
+
+    # Ẩn luôn 2 phần edit này khỏi form Edit
+    form_excluded_columns = ['quanLy', 'ngayThayDoi']
+
+    def on_model_change(self, form, model, is_created):
+        #Kiểm tra số âm và không hợp lệ
+        soXeToiDa = form.soXeToiDa.data
+        thueVAT = form.thueVAT.data
+
+        if thueVAT is None or thueVAT < 0:
+            raise ValidationError('Thuế VAT không hợp lệ! Vui lòng kiểm tra lại!')
+        if soXeToiDa is None or soXeToiDa <= 0:
+            raise ValidationError('Số xe tối đa không hợp lệ! Vui lòng kiểm tra lại!')
+
+
+        # Tự động gán Quản lý đã thay đổi
+        model.quanLy_id = current_user.nguoiDung_id
+
+        return super().on_model_change(form, model, is_created)
+
 
 class StatsView(AuthenticatedBaseView):
     #Tạo một trang thống kê độc lập
@@ -237,6 +299,9 @@ class TaiKhoanView(BaseAdminView):
     def on_model_change(self, form, model, is_created):
         soDT = form.soDT.data.strip()
 
+        if not soDT.isdigit() or len(soDT) != 10:
+            raise ValidationError('Số điện thoại không hợp lệ! Vui lòng nhập số điện thoại là chữ số và tối đa có 10 số!')
+
         # Thêm no_autoflush để tránh SQLAlchemy tự INSERT TaiKhoan khi chưa có nguoiDung_id
         with db.session.no_autoflush:
             # Kiểm tra xem SĐT đã tồn tại ở người dùng khác chưa
@@ -274,5 +339,6 @@ class TaiKhoanView(BaseAdminView):
 admin.add_view(TaiKhoanView(TaiKhoan, db.session, name='Quản lý tài khoản'))
 admin.add_view(HangMucView(HangMuc, db.session, name="Hạng mục"))
 admin.add_view(LinhKienView(LinhKien, db.session, name="Linh kiện"))
+admin.add_view(QuyDinhView(QuyDinh, db.session, name="Quy định"))
 admin.add_view(StatsView(name="Thông kê báo cáo"))
 admin.add_view(LogoutView(name="Đăng xuất"))

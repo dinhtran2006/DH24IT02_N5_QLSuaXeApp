@@ -76,13 +76,20 @@
             </div>
         </div>
 
-        <!-- 2 Button -->
-        <div class="d-flex justify-content-center gap-3 w-100 mt-auto pt-2" style="max-width: 560px;">
+        <!-- 3 Button -->
+        <div class="d-flex flex-wrap justify-content-center gap-2 w-100 mt-auto pt-2" style="max-width: 560px;">
             <a href="{{ back_url }}" class="btn btn-back-home flex-fill py-2">
                 Trở về trang chủ
             </a>
 
-            <!-- Form chỉnh sửa sẽ nổi lên form profile -->
+            <button type="button"
+                    class="btn flex-fill py-2 fw-semibold text-white"
+                    style="background-color: #45688e; border: 1.5px solid #355376;"
+                    data-bs-toggle="modal"
+                    data-bs-target="#changePasswordModal">
+                Đổi mật khẩu
+            </button>
+
             <button type="button"
                     class="btn btn-edit-profile flex-fill py-2"
                     data-bs-toggle="modal"
@@ -136,6 +143,97 @@
         </div>
     </div>
 
+    <!-- Modal Đổi mật khẩu -->
+    <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                    <h5 class="modal-title fw-bold">Đổi mật khẩu</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <form method="post" action="/profile/change-password">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="old_password" class="form-label fw-semibold" style="color: #45688e;">
+                                Mật khẩu hiện tại <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="password"
+                                       class="form-control"
+                                       id="old_password"
+                                       name="old_password"
+                                       placeholder="Nhập mật khẩu hiện tại..."
+                                       required>
+                                <button class="btn btn-outline-secondary bg-white toggle-password d-flex align-items-center"
+                                        type="button"
+                                        title="Hiện/Ẩn mật khẩu">
+                                    <img src="{{ url_for('static', filename='images/HidePassword.png') }}"
+                                         data-show="{{ url_for('static', filename='images/ShowPassword.png') }}"
+                                         data-hide="{{ url_for('static', filename='images/HidePassword.png') }}"
+                                         alt="Toggle Password"
+                                         style="width: 20px; height: 20px; object-fit: contain;">
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="new_password" class="form-label fw-semibold" style="color: #45688e;">
+                                Mật khẩu mới <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="password"
+                                       class="form-control"
+                                       id="new_password"
+                                       name="new_password"
+                                       placeholder="Nhập mật khẩu mới..."
+                                       required>
+                                <button class="btn btn-outline-secondary bg-white toggle-password d-flex align-items-center"
+                                        type="button"
+                                        title="Hiện/Ẩn mật khẩu">
+                                    <img src="{{ url_for('static', filename='images/HidePassword.png') }}"
+                                         data-show="{{ url_for('static', filename='images/ShowPassword.png') }}"
+                                         data-hide="{{ url_for('static', filename='images/HidePassword.png') }}"
+                                         alt="Toggle Password"
+                                         style="width: 20px; height: 20px; object-fit: contain;">
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label for="confirm_password" class="form-label fw-semibold" style="color: #45688e;">
+                                Xác nhận mật khẩu mới <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="password"
+                                       class="form-control"
+                                       id="confirm_password"
+                                       name="confirm_password"
+                                       placeholder="Nhập lại mật khẩu mới..."
+                                       required>
+                                <button class="btn btn-outline-secondary bg-white toggle-password d-flex align-items-center"
+                                        type="button"
+                                        title="Hiện/Ẩn mật khẩu">
+                                    <img src="{{ url_for('static', filename='images/HidePassword.png') }}"
+                                         data-show="{{ url_for('static', filename='images/ShowPassword.png') }}"
+                                         data-hide="{{ url_for('static', filename='images/HidePassword.png') }}"
+                                         alt="Toggle Password"
+                                         style="width: 20px; height: 20px; object-fit: contain;">
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" class="btn btn-edit-profile">Cập nhật mật khẩu</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/toggle.js') }}"></script>
 </body>
 </html>
