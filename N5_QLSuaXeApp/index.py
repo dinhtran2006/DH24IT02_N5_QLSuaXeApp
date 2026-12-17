@@ -1,13 +1,14 @@
 from functools import wraps
+import math
 
-from flask import render_template, request, redirect, flash, session
+from flask import render_template, request, redirect, flash, session, jsonify, url_for
 
 from N5_QLSuaXeApp import app, dao, login
 
 # Login user đóng vai trò ghi nhận user vào session
 from flask_login import login_user, logout_user, login_required, current_user
 
-from N5_QLSuaXeApp.model import TaiKhoanRole, TrangThaiTaiKhoan
+from N5_QLSuaXeApp.model import TaiKhoanRole, TrangThaiTaiKhoan, TrangThaiPhieuTiepNhan
 
 # Khai báo trang đăng nhập mặc định khi dùng @login_required
 login.login_view = 'login_view'
@@ -169,7 +170,225 @@ def load_taiKhoan(taiKhoan_id):
 @app.route('/nhanVienTiepNhan')
 @role_required(TaiKhoanRole.RECEPTIONIST)
 def nhanVienTiepNhan_view():
-    return render_template('nguoiDung/nhanVienTiepNhanUI.html')
+    # B2: Truy vấn số lượng phiếu tiếp nhận hợp lệ trong ngày và đối chiếu số xe tối đa
+    thong_ke = dao.get_thong_ke_tiep_nhan_hom_nay()
+
+    # Lấy dữ liệu lỗi form (B5.1) hoặc thông tin khách hàng được giữ lại (B4.2)
+    form_errors = session.pop('ptn_form_errors', {})
+    form_data = session.pop('ptn_form_data', None)
+    is_kept_customer = False
+    if form_data is None:
+        kept = session.pop('kept_customer', None)
+        if kept:
+            form_data = kept
+            is_kept_customer = True
+        else:
+            form_data = {}
+
+    # Tra cứu & phân trang danh sách phiếu tiếp nhận
+    kw = request.args.get('kw', '').strip()
+    trang_thai = request.args.get('trang_thai', '').strip()
+    ngay = request.args.get('ngay', '').strip()
+    page = request.args.get('page', 1, type=int)
+    if page < 1:
+        page = 1
+
+    ds_phieu, total_phieu = dao.tra_cuu_phieu_tiep_nhan(
+        kw=kw, trang_thai=trang_thai, ngay=ngay, page=page
+    )
+    page_size = app.config.get('PAGE_SIZE', 6)
+    pages = math.ceil(total_phieu / page_size) if total_phieu > 0 else 1
+
+    return render_template(
+        'nguoiDung/nhanVienTiepNhanUI.html',
+        thong_ke=thong_ke,
+        form_data=form_data,
+        form_errors=form_errors,
+        is_kept_customer=is_kept_customer,
+        ds_phieu=ds_phieu,
+        total_phieu=total_phieu,
+        pages=pages,
+        current_page=page,
+        trang_thai_list=[t.value for t in TrangThaiPhieuTiepNhan]
+    )
+
+
+@app.route('/nhanVienTiepNhan/lap-phieu', methods=['post'])
+@role_required(TaiKhoanRole.RECEPTIONIST)
+def lap_phieu_tiep_nhan_process():
+    # B2 & B2.1: Kiểm tra hạn mức số xe tối đa trong ngày
+    if not dao.kiem_tra_so_xe_toi_da():
+        flash('Đã vượt quá số xe tối đa trong ngày!', 'danger')
+        return redirect(url_for('nhanVienTiepNhan_view'))
+
+    ho_ten_nd = request.form.get('hoTenND', '').strip()
+    so_dt = request.form.get('soDT', '').strip()
+    bien_so_raw = request.form.get('bienSo', '').strip()
+    bien_so = dao.normalize_bien_so(bien_so_raw)
+    loai_xe = request.form.get('loaiXe', '').strip()
+    loi_mo_ta = request.form.get('loiMoTa', '').strip()
+    giu_thong_tin_kh = bool(request.form.get('giuThongTinKH'))
+
+    errors = {}
+    flashed_specific = False
+
+    # B5.1: Kiểm tra trường bắt buộc và định dạng biển số / số điện thoại
+    if not bien_so:
+        errors['bienSo'] = 'Vui lòng nhập biển số xe!'
+    elif not dao.is_valid_bien_so(bien_so):
+        errors['bienSo'] = 'Biển số xe sai định dạng! (VD: 59-X1 123.45 hoặc 51A-123.45)'
+
+    if not loai_xe or loai_xe not in ('Xe máy', 'Ô tô'):
+        errors['loaiXe'] = 'Vui lòng chọn loại xe (Ô tô / Xe máy)!'
+
+    if not ho_ten_nd:
+        errors['hoTenND'] = 'Vui lòng nhập tên khách hàng!'
+
+    if not so_dt:
+        errors['soDT'] = 'Vui lòng nhập số điện thoại!'
+    elif not dao.is_valid_so_dt(so_dt):
+        errors['soDT'] = 'Số điện thoại sai định dạng (phải gồm 10 chữ số và bắt đầu bằng số 0)!'
+
+    if not loi_mo_ta:
+        errors['loiMoTa'] = 'Vui lòng nhập mô tả lỗi / tình trạng xe!'
+
+    # B4.3: Kiểm tra biển số xe đang gắn với phiếu ở trạng thái Phiếu chờ hoặc Đang xử lý
+    if 'bienSo' not in errors:
+        xe = dao.get_xe_by_bien_so(bien_so)
+        if xe and dao.get_phieu_dang_xu_ly_cua_xe(xe.id):
+            msg_b43 = 'Xe đang trong quá trình sửa chữa, không thể tạo phiếu mới!'
+            errors['bienSo'] = msg_b43
+            flash(msg_b43, 'warning')
+            flashed_specific = True
+
+    # Kiểm tra tính hợp lệ của SĐT đối với người dùng đã tồn tại trong hệ thống
+    if 'soDT' not in errors and 'hoTenND' not in errors:
+        nd_existing = dao.get_nguoi_dung_by_so_dt(so_dt)
+        if nd_existing:
+            if nd_existing.loaiND != 'Khách hàng':
+                errors['soDT'] = 'Số điện thoại này đang thuộc tài khoản nhân viên/quản trị trong hệ thống!'
+            elif nd_existing.hoTenND.strip().lower() != ho_ten_nd.lower():
+                errors['soDT'] = (
+                    f"Số điện thoại này đã được đăng ký cho khách hàng '{nd_existing.hoTenND}'. "
+                    f"Vui lòng kiểm tra lại!"
+                )
+
+    if errors:
+        if not flashed_specific:
+            flash('Thông tin nhập chưa hợp lệ! Vui lòng kiểm tra lại các trường được đánh dấu đỏ.', 'danger')
+        session['ptn_form_errors'] = errors
+        session['ptn_form_data'] = {
+            'hoTenND': ho_ten_nd,
+            'soDT': so_dt,
+            'bienSo': bien_so or bien_so_raw,
+            'loaiXe': loai_xe,
+            'loiMoTa': loi_mo_ta,
+            'giuThongTinKH': giu_thong_tin_kh
+        }
+        return redirect(url_for('nhanVienTiepNhan_view'))
+
+    # B6: Lưu phiếu tiếp nhận với ngày nhận hiện tại và trạng thái Phiếu chờ
+    try:
+        ptn = dao.lap_phieu_tiep_nhan(
+            ho_ten_kh=ho_ten_nd,
+            so_dt=so_dt,
+            bien_so=bien_so,
+            loai_xe=loai_xe,
+            loi_mo_ta=loi_mo_ta,
+            nhan_vien_id=current_user.nguoiDung_id
+        )
+        flash(
+            f'Lập phiếu tiếp nhận #{ptn.id} cho xe {ptn.xe.bienSo} thành công! Trạng thái: Phiếu chờ.',
+            'success'
+        )
+        # B4.2: Giữ nguyên tên khách hàng và SĐT nếu nhân viên tích chọn
+        if giu_thong_tin_kh:
+            session['kept_customer'] = {
+                'hoTenND': ho_ten_nd,
+                'soDT': so_dt,
+                'giuThongTinKH': True
+            }
+    except ValueError as ve:
+        flash(str(ve), 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi lưu phiếu tiếp nhận! Vui lòng thử lại.', 'danger')
+
+    return redirect(url_for('nhanVienTiepNhan_view'))
+
+
+@app.route('/nhanVienTiepNhan/huy-phieu/<int:ptn_id>', methods=['post'])
+@role_required(TaiKhoanRole.RECEPTIONIST)
+def huy_phieu_tiep_nhan_process(ptn_id):
+    try:
+        ok, msg = dao.huy_phieu_tiep_nhan(ptn_id)
+        flash(msg, 'success' if ok else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi hủy phiếu tiếp nhận!', 'danger')
+
+    kw = request.form.get('kw', '').strip()
+    trang_thai = request.form.get('trang_thai', '').strip()
+    ngay = request.form.get('ngay', '').strip()
+    page = request.form.get('page', 1, type=int)
+
+    params = {}
+    if kw:
+        params['kw'] = kw
+    if trang_thai:
+        params['trang_thai'] = trang_thai
+    if ngay:
+        params['ngay'] = ngay
+    if page and page > 1:
+        params['page'] = page
+
+    return redirect(url_for('nhanVienTiepNhan_view', **params))
+
+
+@app.route('/api/nhanVienTiepNhan/tra-cuu-xe')
+@role_required(TaiKhoanRole.RECEPTIONIST)
+def api_tra_cuu_xe():
+    bien_so_raw = request.args.get('bien_so', '').strip()
+    norm = dao.normalize_bien_so(bien_so_raw)
+    if not norm:
+        return jsonify({'found': False, 'valid_format': False, 'normalized': ''})
+
+    xe = dao.get_xe_by_bien_so(norm)
+    if not xe:
+        return jsonify({
+            'found': False,
+            'valid_format': dao.is_valid_bien_so(norm),
+            'normalized': norm
+        })
+
+    phieu_active = dao.get_phieu_dang_xu_ly_cua_xe(xe.id)
+    return jsonify({
+        'found': True,
+        'valid_format': True,
+        'bienSo': xe.bienSo,
+        'loaiXe': xe.loaiXe,
+        'hoTenND': xe.khachHang.hoTenND if xe.khachHang else '',
+        'soDT': xe.khachHang.soDT if xe.khachHang else '',
+        'dangSuaChua': phieu_active is not None,
+        'maPhieuHienTai': phieu_active.id if phieu_active else None,
+        'trangThaiPhieuHienTai': phieu_active.trangThai if phieu_active else None
+    })
+
+
+@app.route('/api/nhanVienTiepNhan/tra-cuu-khach-hang')
+@role_required(TaiKhoanRole.RECEPTIONIST)
+def api_tra_cuu_khach_hang():
+    so_dt = request.args.get('so_dt', '').strip()
+    if not dao.is_valid_so_dt(so_dt):
+        return jsonify({'found': False})
+
+    nd = dao.get_nguoi_dung_by_so_dt(so_dt)
+    if not nd:
+        return jsonify({'found': False})
+
+    return jsonify({
+        'found': True,
+        'hoTenND': nd.hoTenND,
+        'loaiND': nd.loaiND
+    })
 
 
 @app.route('/khachHang')

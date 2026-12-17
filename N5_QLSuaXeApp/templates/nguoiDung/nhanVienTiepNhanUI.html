@@ -7,4 +7,567 @@
 
 {% block content %}
 
+{% set auto_open_modal = (form_errors | length > 0) or (is_kept_customer and not thong_ke.da_dat_toi_da) %}
+
+<!-- Thanh tổng quan hạn mức tiếp nhận xe trong ngày (B2) & Nút mở form nổi Lập phiếu (B1) -->
+<div class="mb-4 py-3 px-4 rounded-3 shadow-sm"
+     style="background: linear-gradient(135deg, #f4f8fc 0%, #e9f0f8 100%); border: 1px solid #d0dfef;">
+    <div class="row align-items-center g-3">
+        <div class="col-12 col-lg-4">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fw-bold text-uppercase small" style="color: #45688e;">
+                    <i class="bi bi-speedometer2 me-1"></i>Hạn mức tiếp nhận hôm nay
+                </span>
+                <span class="fw-bold {% if thong_ke.da_dat_toi_da %}text-danger{% else %}text-dark{% endif %}">
+                    {{ thong_ke.so_xe_hop_le }} / {{ thong_ke.so_xe_toi_da }} xe
+                </span>
+            </div>
+            {% set ti_le = ((thong_ke.so_xe_hop_le / thong_ke.so_xe_toi_da) * 100) if thong_ke.so_xe_toi_da > 0 else 100 %}
+            <div class="progress bg-white border" style="height: 10px;">
+                <div class="progress-bar {% if thong_ke.da_dat_toi_da %}bg-danger{% endif %}"
+                     role="progressbar"
+                     style="width: {{ 100 if ti_le > 100 else ti_le }}%; {% if not thong_ke.da_dat_toi_da %}background-color: #45688e;{% endif %}"
+                     aria-valuenow="{{ thong_ke.so_xe_hop_le }}"
+                     aria-valuemin="0"
+                     aria-valuemax="{{ thong_ke.so_xe_toi_da }}">
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="d-flex flex-wrap justify-content-lg-center align-items-center gap-2">
+                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-white border"
+                      style="color: {% if thong_ke.da_dat_toi_da %}#dc3545{% else %}#45688e{% endif %}; font-size: 0.85rem;">
+                    Còn nhận: {{ thong_ke.con_lai }} xe
+                </span>
+                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-warning text-dark" style="font-size: 0.85rem;">
+                    Phiếu chờ: {{ thong_ke.so_phieu_cho }}
+                </span>
+                <span class="badge rounded-pill px-3 py-2 fw-semibold text-white"
+                      style="background-color: #45688e; font-size: 0.85rem;">
+                    Đang xử lý: {{ thong_ke.so_dang_xu_ly }}
+                </span>
+                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-success text-white" style="font-size: 0.85rem;">
+                    Hoàn thành: {{ thong_ke.so_hoan_thanh }}
+                </span>
+                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-secondary text-white" style="font-size: 0.85rem;">
+                    Đã hủy: {{ thong_ke.so_da_huy }}
+                </span>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-3 text-lg-end">
+            <button type="button"
+                    id="btn-mo-modal-lap-phieu"
+                    class="btn text-white fw-bold px-3 py-2 w-100 shadow-sm"
+                    style="background-color: #45688e; border-color: #45688e;"
+                    data-bs-toggle="modal"
+                    data-bs-target="#lapPhieuModal">
+                <i class="bi bi-plus-circle me-1"></i>Lập phiếu tiếp nhận
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- B2.1: Cảnh báo khi đạt/vượt số xe tối đa trong ngày -->
+{% if thong_ke.da_dat_toi_da %}
+<div class="alert alert-danger d-flex align-items-center justify-content-center py-2 fw-semibold shadow-sm mb-3" role="alert">
+    <i class="bi bi-exclamation-octagon-fill me-2 fs-5"></i>
+    <span>Đã vượt quá số xe tối đa trong ngày ({{ thong_ke.so_xe_hop_le }}/{{ thong_ke.so_xe_toi_da }} xe)! Chức năng lưu phiếu tiếp nhận mới tạm khóa.</span>
+</div>
+{% endif %}
+
+<!-- Thông báo Flash -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% set ns = namespace(flashed_list=messages) %}
+{% if ns.flashed_list %}
+{% for category, msg in ns.flashed_list %}
+<div class="alert alert-{{ category }} alert-dismissible fade show py-2 text-center fw-semibold shadow-sm mb-3" role="alert">
+    {{ msg }}
+    <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+</div>
+{% endfor %}
+{% endif %}
+{% endwith %}
+
+<!-- BẢNG DANH SÁCH & TRA CỨU PHIẾU TIẾP NHẬN (TOÀN MÀN HÌNH) -->
+<div class="card shadow-sm">
+    <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
+         style="background-color: #93b0d0;">
+        <span class="fw-bold text-uppercase">
+            <i class="bi bi-card-list me-1"></i>Danh sách phiếu tiếp nhận
+        </span>
+        <span class="badge bg-white fw-semibold" style="color: #45688e;">
+            Tổng cộng: {{ total_phieu }} phiếu
+        </span>
+    </div>
+
+    <!-- Thanh tìm kiếm & lọc -->
+    <div class="p-3 bg-light border-bottom">
+        <form method="get" action="/nhanVienTiepNhan" class="row g-2 align-items-center">
+            <div class="col-12 col-md-5">
+                <input type="text"
+                       name="kw"
+                       value="{{ request.args.get('kw', '') }}"
+                       class="form-control form-control-sm"
+                       placeholder="Tìm theo biển số xe, họ tên khách hàng hoặc số điện thoại...">
+            </div>
+            <div class="col-6 col-md-3">
+                <select name="trang_thai" class="form-select form-select-sm">
+                    <option value="">Tất cả trạng thái</option>
+                    {% for tt in trang_thai_list %}
+                    <option value="{{ tt }}" {% if request.args.get('trang_thai') == tt %}selected{% endif %}>
+                        {{ tt }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <input type="date"
+                       name="ngay"
+                       value="{{ request.args.get('ngay', '') }}"
+                       class="form-control form-control-sm"
+                       title="Lọc theo ngày tiếp nhận">
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit"
+                        class="btn btn-sm text-white fw-semibold flex-grow-1"
+                        style="background-color: #45688e; border-color: #45688e;">
+                    <i class="bi bi-search me-1"></i>Tra cứu
+                </button>
+                {% if request.args.get('kw') or request.args.get('trang_thai') or request.args.get('ngay') %}
+                <a href="/nhanVienTiepNhan"
+                   class="btn btn-sm btn-outline-secondary"
+                   title="Xóa bộ lọc">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Bảng danh sách phiếu -->
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-striped table-hover mb-0 align-middle">
+            <thead class="table-light">
+            <tr>
+                <th class="ps-3" style="width: 7%;">Mã</th>
+                <th style="width: 14%;">Biển số xe</th>
+                <th style="width: 10%;">Loại xe</th>
+                <th style="width: 20%;">Khách hàng</th>
+                <th style="width: 14%;">Thời gian nhận</th>
+                <th style="width: 19%;">Mô tả lỗi</th>
+                <th class="text-center" style="width: 10%;">Trạng thái</th>
+                <th class="text-end pe-3" style="width: 6%;">Thao tác</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% if ds_phieu %}
+            {% for p in ds_phieu %}
+            <tr>
+                <td class="ps-3 fw-bold" style="color: #45688e;">#{{ p.id }}</td>
+                <td class="fw-bold">{{ p.xe.bienSo }}</td>
+                <td>
+                    <span class="badge bg-light text-secondary border">
+                        {% if p.xe.loaiXe == 'Ô tô' %}
+                        <i class="bi bi-car-front me-1"></i>
+                        {% else %}
+                        <i class="bi bi-bicycle me-1"></i>
+                        {% endif %}
+                        {{ p.xe.loaiXe }}
+                    </span>
+                </td>
+                <td>
+                    <div class="fw-semibold">{{ p.xe.khachHang.hoTenND }}</div>
+                    <div class="text-muted small">
+                        <i class="bi bi-telephone me-1"></i>{{ p.xe.khachHang.soDT }}
+                    </div>
+                </td>
+                <td class="small fw-semibold">{{ p.ngayNhan.strftime('%H:%M %d/%m/%Y') }}</td>
+                <td>
+                    <div class="text-muted small text-truncate" style="max-width: 220px;" title="{{ p.loiMoTa }}">
+                        {{ p.loiMoTa }}
+                    </div>
+                </td>
+                <td class="text-center">
+                    {% if p.trangThai == 'Phiếu chờ' %}
+                    <span class="badge bg-warning text-dark">Phiếu chờ</span>
+                    {% elif p.trangThai == 'Đang xử lý' %}
+                    <span class="badge text-white" style="background-color: #45688e;">Đang xử lý</span>
+                    {% elif p.trangThai == 'Hoàn thành' %}
+                    <span class="badge bg-success">Hoàn thành</span>
+                    {% elif p.trangThai == 'Đã hủy' %}
+                    <span class="badge bg-secondary">Đã hủy</span>
+                    {% else %}
+                    <span class="badge bg-info text-dark">{{ p.trangThai }}</span>
+                    {% endif %}
+                </td>
+                <td class="text-end pe-3 text-nowrap">
+                    <!-- Xem chi tiết -->
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary me-1"
+                            title="Xem chi tiết phiếu"
+                            data-bs-toggle="modal"
+                            data-bs-target="#detailPhieuModal"
+                            data-ptn-id="{{ p.id }}"
+                            data-bien-so="{{ p.xe.bienSo }}"
+                            data-loai-xe="{{ p.xe.loaiXe }}"
+                            data-khach-hang="{{ p.xe.khachHang.hoTenND }}"
+                            data-so-dt="{{ p.xe.khachHang.soDT }}"
+                            data-ngay-nhan="{{ p.ngayNhan.strftime('%H:%M:%S %d/%m/%Y') }}"
+                            data-nhan-vien="{{ p.nhanVienTiepNhan.hoTenND if p.nhanVienTiepNhan else '' }}"
+                            data-trang-thai="{{ p.trangThai }}"
+                            data-loi-mo-ta="{{ p.loiMoTa }}">
+                        <i class="bi bi-eye"></i>
+                    </button>
+
+                    <!-- Hủy phiếu (chỉ cho phép khi đang ở trạng thái Phiếu chờ) -->
+                    {% if p.trangThai == 'Phiếu chờ' %}
+                    <button type="button"
+                            class="btn btn-sm btn-danger"
+                            title="Hủy phiếu chờ"
+                            data-bs-toggle="modal"
+                            data-bs-target="#confirmCancelModal"
+                            data-ptn-id="{{ p.id }}"
+                            data-bien-so="{{ p.xe.bienSo }}"
+                            data-khach-hang="{{ p.xe.khachHang.hoTenND }}">
+                        <i class="bi bi-x-circle"></i>
+                    </button>
+                    {% else %}
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary opacity-50"
+                            disabled
+                            title="Chỉ có thể hủy phiếu ở trạng thái Phiếu chờ">
+                        <i class="bi bi-x-circle"></i>
+                    </button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr>
+                <td colspan="8" class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                    Chưa có phiếu tiếp nhận nào phù hợp với điều kiện tra cứu.
+                </td>
+            </tr>
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Phân trang -->
+    {% if pages > 1 %}
+    <div class="card-footer bg-white py-2">
+        <nav aria-label="Phân trang phiếu tiếp nhận">
+            <ul class="pagination pagination-sm justify-content-center mb-0">
+                <li class="page-item {% if current_page <= 1 %}disabled{% endif %}">
+                    <a class="page-link"
+                       href="{{ url_for('nhanVienTiepNhan_view', page=current_page - 1, kw=request.args.get('kw') or None, trang_thai=request.args.get('trang_thai') or None, ngay=request.args.get('ngay') or None) }}">
+                        Trước
+                    </a>
+                </li>
+
+                {% for idx in range(1, pages + 1) %}
+                <li class="page-item {% if idx == current_page %}active{% endif %}">
+                    <a class="page-link"
+                       {% if idx == current_page %}style="background-color: #45688e; border-color: #45688e;"{% else %}style="color: #45688e;"{% endif %}
+                       href="{{ url_for('nhanVienTiepNhan_view', page=idx, kw=request.args.get('kw') or None, trang_thai=request.args.get('trang_thai') or None, ngay=request.args.get('ngay') or None) }}">
+                        {{ idx }}
+                    </a>
+                </li>
+                {% endfor %}
+
+                <li class="page-item {% if current_page >= pages %}disabled{% endif %}">
+                    <a class="page-link"
+                       href="{{ url_for('nhanVienTiepNhan_view', page=current_page + 1, kw=request.args.get('kw') or None, trang_thai=request.args.get('trang_thai') or None, ngay=request.args.get('ngay') or None) }}">
+                        Sau
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+
+<!-- MODAL NỔI: LẬP PHIẾU TIẾP NHẬN (UC01) -->
+<div class="modal fade"
+     id="lapPhieuModal"
+     tabindex="-1"
+     aria-labelledby="lapPhieuModalLabel"
+     aria-hidden="true"
+     data-auto-open="{{ 'true' if auto_open_modal else 'false' }}">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                <h5 class="modal-title fw-bold" id="lapPhieuModalLabel">
+                    <i class="bi bi-clipboard2-plus me-2"></i>Lập phiếu tiếp nhận xe
+                </h5>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-white fw-semibold" style="color: #45688e;">
+                        Đã nhận hôm nay: {{ thong_ke.so_xe_hop_le }}/{{ thong_ke.so_xe_toi_da }} xe
+                    </span>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+            </div>
+
+            <form id="lap-phieu-form"
+                  method="post"
+                  action="/nhanVienTiepNhan/lap-phieu"
+                  data-da-dat-toi-da="{{ 'true' if thong_ke.da_dat_toi_da else 'false' }}"
+                  novalidate>
+                <div class="modal-body p-4 bg-light">
+                    <!-- B2.1: Thông báo vượt hạn mức ngay trong form nổi -->
+                    {% if thong_ke.da_dat_toi_da %}
+                    <div class="alert alert-danger py-2 px-3 small fw-semibold mb-3" role="alert">
+                        <i class="bi bi-exclamation-octagon-fill me-1"></i>
+                        Đã vượt quá số xe tối đa trong ngày ({{ thong_ke.so_xe_hop_le }}/{{ thong_ke.so_xe_toi_da }} xe)! Không thể lưu thêm phiếu tiếp nhận mới.
+                    </div>
+                    {% endif %}
+
+                    <!-- B4.2: Thông báo đang giữ thông tin khách hàng để nhập xe tiếp theo -->
+                    {% if is_kept_customer and not thong_ke.da_dat_toi_da %}
+                    <div id="kept-customer-alert" class="alert alert-success py-2 px-3 small mb-3">
+                        <i class="bi bi-person-check-fill me-1"></i>
+                        Đã lưu phiếu trước thành công! Đang giữ thông tin khách hàng <strong>{{ form_data.get('hoTenND') }}</strong> để nhập tiếp xe tiếp theo.
+                    </div>
+                    {% endif %}
+
+                    <!-- Khung hiển thị kết quả tra cứu biển số B4.1 / B4.3 -->
+                    <div id="xe-lookup-alert" class="d-none" role="alert"></div>
+
+                    <fieldset {% if thong_ke.da_dat_toi_da %}disabled{% endif %}>
+                        <!-- Biển số xe & Loại xe -->
+                        <div class="row">
+                            <div class="col-md-7 mb-3">
+                                <label for="bienSo" class="form-label fw-semibold" style="color: #45688e;">
+                                    Biển số xe <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group has-validation">
+                                    <input type="text"
+                                           class="form-control text-uppercase {% if form_errors.get('bienSo') %}is-invalid{% endif %}"
+                                           id="bienSo"
+                                           name="bienSo"
+                                           value="{{ form_data.get('bienSo', '') }}"
+                                           placeholder="VD: 59-X1 123.45 hoặc 51A-123.45"
+                                           required>
+                                    <button class="btn btn-outline-secondary bg-white"
+                                            type="button"
+                                            id="btn-tra-cuu-xe"
+                                            title="Tra cứu biển số trong lịch sử">
+                                        <i class="bi bi-search me-1"></i>Tra cứu
+                                    </button>
+                                    <div class="invalid-feedback">
+                                        {{ form_errors.get('bienSo', 'Vui lòng nhập biển số xe đúng định dạng!') }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-5 mb-3">
+                                <label for="loaiXe" class="form-label fw-semibold" style="color: #45688e;">
+                                    Loại xe <span class="text-danger">*</span>
+                                </label>
+                                <select class="form-select {% if form_errors.get('loaiXe') %}is-invalid{% endif %}"
+                                        id="loaiXe"
+                                        name="loaiXe"
+                                        required>
+                                    <option value="">-- Chọn loại xe --</option>
+                                    <option value="Xe máy" {% if form_data.get('loaiXe') == 'Xe máy' %}selected{% endif %}>Xe máy</option>
+                                    <option value="Ô tô" {% if form_data.get('loaiXe') == 'Ô tô' %}selected{% endif %}>Ô tô</option>
+                                </select>
+                                <div class="invalid-feedback">
+                                    {{ form_errors.get('loaiXe', 'Vui lòng chọn loại xe!') }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tên khách hàng & Số điện thoại -->
+                        <div class="row">
+                            <div class="col-md-7 mb-3">
+                                <label for="hoTenND" class="form-label fw-semibold" style="color: #45688e;">
+                                    Tên khách hàng <span class="text-danger">*</span>
+                                </label>
+                                <input type="text"
+                                       class="form-control {% if form_errors.get('hoTenND') %}is-invalid{% endif %}"
+                                       id="hoTenND"
+                                       name="hoTenND"
+                                       value="{{ form_data.get('hoTenND', '') }}"
+                                       placeholder="Nhập họ và tên khách hàng..."
+                                       required>
+                                <div class="invalid-feedback">
+                                    {{ form_errors.get('hoTenND', 'Vui lòng nhập tên khách hàng!') }}
+                                </div>
+                            </div>
+
+                            <div class="col-md-5 mb-3">
+                                <label for="soDT" class="form-label fw-semibold" style="color: #45688e;">
+                                    Số điện thoại <span class="text-danger">*</span>
+                                </label>
+                                <input type="tel"
+                                       class="form-control {% if form_errors.get('soDT') %}is-invalid{% endif %}"
+                                       id="soDT"
+                                       name="soDT"
+                                       maxlength="10"
+                                       value="{{ form_data.get('soDT', '') }}"
+                                       placeholder="Nhập 10 chữ số (VD: 0901234567)..."
+                                       required>
+                                <div class="invalid-feedback">
+                                    {{ form_errors.get('soDT', 'Số điện thoại không hợp lệ!') }}
+                                </div>
+                                <div id="sdt-lookup-hint" class="form-text text-success fw-semibold d-none"></div>
+                            </div>
+                        </div>
+
+                        <!-- Lỗi mô tả -->
+                        <div class="mb-3">
+                            <label for="loiMoTa" class="form-label fw-semibold" style="color: #45688e;">
+                                Mô tả lỗi / Tình trạng xe <span class="text-danger">*</span>
+                            </label>
+                            <textarea class="form-control {% if form_errors.get('loiMoTa') %}is-invalid{% endif %}"
+                                      id="loiMoTa"
+                                      name="loiMoTa"
+                                      rows="3"
+                                      placeholder="Ghi nhận mô tả lỗi hoặc yêu cầu kiểm tra từ khách hàng..."
+                                      required>{{ form_data.get('loiMoTa', '') }}</textarea>
+                            <div class="invalid-feedback">
+                                {{ form_errors.get('loiMoTa', 'Vui lòng nhập mô tả lỗi!') }}
+                            </div>
+                        </div>
+
+                        <!-- B4.2: Tùy chọn giữ thông tin khách hàng -->
+                        <div class="form-check mb-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="giuThongTinKH"
+                                   name="giuThongTinKH"
+                                   value="1"
+                                   {% if form_data.get('giuThongTinKH') %}checked{% endif %}>
+                            <label class="form-check-label small fw-semibold text-secondary" for="giuThongTinKH">
+                                Giữ thông tin khách hàng sau khi lưu để nhập tiếp xe khác
+                            </label>
+                        </div>
+                    </fieldset>
+                </div>
+
+                <div class="modal-footer bg-white d-flex justify-content-between">
+                    <button type="button"
+                            id="btn-lam-moi"
+                            class="btn btn-outline-secondary fw-semibold"
+                            {% if thong_ke.da_dat_toi_da %}disabled{% endif %}>
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Làm mới
+                    </button>
+
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-danger fw-semibold" data-bs-dismiss="modal">
+                            Đóng
+                        </button>
+                        <button type="submit"
+                                id="btn-luu-phieu"
+                                class="btn text-white fw-bold px-4"
+                                style="background-color: #45688e; border-color: #45688e;"
+                                {% if thong_ke.da_dat_toi_da %}disabled{% endif %}>
+                            <i class="bi bi-save me-1"></i>Lưu phiếu
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Xác nhận Hủy phiếu chờ -->
+<div class="modal fade" id="confirmCancelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                <h5 class="modal-title fw-bold">Xác nhận hủy phiếu tiếp nhận</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="cancel-ptn-form" method="post" action="">
+                <div class="modal-body">
+                    <p class="mb-2">
+                        Bạn có chắc chắn muốn hủy phiếu tiếp nhận
+                        <strong id="cancel-ptn-id" style="color: #45688e;"></strong> không?
+                    </p>
+                    <div class="p-3 rounded bg-light border small">
+                        <div class="mb-1"><strong>Biển số xe:</strong> <span id="cancel-bien-so"></span></div>
+                        <div><strong>Khách hàng:</strong> <span id="cancel-khach-hang"></span></div>
+                    </div>
+                    <p class="text-muted small mt-2 mb-0">
+                        Sau khi hủy, phiếu sẽ chuyển sang trạng thái <strong>Đã hủy</strong> và không tính vào hạn mức xe trong ngày.
+                    </p>
+
+                    <input type="hidden" name="kw" value="{{ request.args.get('kw', '') }}">
+                    <input type="hidden" name="trang_thai" value="{{ request.args.get('trang_thai', '') }}">
+                    <input type="hidden" name="ngay" value="{{ request.args.get('ngay', '') }}">
+                    <input type="hidden" name="page" value="{{ current_page }}">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-danger fw-semibold">Xác nhận hủy phiếu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Chi tiết Phiếu tiếp nhận -->
+<div class="modal fade" id="detailPhieuModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                <h5 class="modal-title fw-bold">
+                    Chi tiết phiếu tiếp nhận <span id="detail-ma-ptn"></span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 small">
+                    <div class="col-6">
+                        <div class="text-muted">Biển số xe</div>
+                        <div id="detail-bien-so" class="fw-bold fs-6" style="color: #45688e;"></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Loại xe</div>
+                        <div id="detail-loai-xe" class="fw-semibold"></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Khách hàng</div>
+                        <div id="detail-khach-hang" class="fw-semibold"></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Số điện thoại</div>
+                        <div id="detail-so-dt" class="fw-semibold"></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Thời điểm tiếp nhận</div>
+                        <div id="detail-ngay-nhan" class="fw-semibold"></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Trạng thái</div>
+                        <div id="detail-trang-thai" class="fw-bold"></div>
+                    </div>
+                    <div class="col-12">
+                        <div class="text-muted">Nhân viên tiếp nhận</div>
+                        <div id="detail-nhan-vien" class="fw-semibold"></div>
+                    </div>
+                    <div class="col-12">
+                        <div class="text-muted mb-1">Mô tả lỗi / Tình trạng xe</div>
+                        <div id="detail-loi-mo-ta" class="p-2 rounded bg-light border" style="white-space: pre-wrap;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn text-white fw-semibold"
+                        style="background-color: #45688e; border-color: #45688e;"
+                        data-bs-dismiss="modal">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/tiepNhan.js') }}"></script>
 {% endblock %}

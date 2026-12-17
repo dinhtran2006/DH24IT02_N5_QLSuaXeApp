@@ -22,6 +22,12 @@ class TrangThaiTaiKhoan(PyEnum):
     ACTIVE = 'Hoạt động'
     INACTIVE = 'Ngừng hoạt động'
 
+class TrangThaiPhieuTiepNhan(str, PyEnum):
+    PHIEU_CHO = 'Phiếu chờ'
+    DANG_XU_LY = 'Đang xử lý'
+    HOAN_THANH = 'Hoàn thành'
+    DA_HUY = 'Đã hủy'
+
 class NguoiDung(BaseModel):
     hoTenND = Column(String(100), nullable=False)
     soDT = Column(String(15), nullable=False, unique=True)
@@ -31,8 +37,11 @@ class NguoiDung(BaseModel):
     #QH: 1-1
     taiKhoan = relationship('TaiKhoan', backref='nguoiDung', lazy=True, uselist=False)
 
-    #QH: 1-N
+    #QH: 1-N (Khách hàng sở hữu nhiều xe)
     dsXe = relationship('Xe', backref='khachHang', lazy=True)
+
+    #QH: 1-N (Nhân viên tiếp nhận lập nhiều phiếu tiếp nhận)
+    dsPhieuTiepNhan = relationship('PhieuTiepNhan', backref='nhanVienTiepNhan', lazy=True)
 
     #Chỉ có 1 bộ quy định
     quyDinh = relationship('QuyDinh', backref='quanLy', lazy=True, uselist=False)
@@ -60,12 +69,29 @@ class Xe(BaseModel):
 
     khachHang_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False)
 
+    #QH: 1-N (Một xe có thể có nhiều phiếu tiếp nhận qua các lần sửa)
+    dsPhieuTiepNhan = relationship('PhieuTiepNhan', backref='xe', lazy=True)
+
+class PhieuTiepNhan(BaseModel):
+    ngayNhan = Column(DateTime, nullable=False, default=datetime.now)
+    loiMoTa = Column(String(500), nullable=False)
+    trangThai = Column(String(50), nullable=False, default=TrangThaiPhieuTiepNhan.PHIEU_CHO.value)
+
+    xe_id = Column(Integer, ForeignKey(Xe.id), nullable=False)
+    nhanVienTiepNhan_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False)
+
+    def capNhatTrangThai(self, trangThaiMoi):
+        self.trangThai = trangThaiMoi
+
 class QuyDinh(BaseModel):
     thueVAT = Column(Float, default=0)
     soXeToiDa = Column(Integer, default=30)
     ngayThayDoi = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
     quanLy_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False)
+
+    def kiemTraHopLe(self, soXeDaNhanHomNay):
+        return soXeDaNhanHomNay < self.soXeToiDa
 
 class HangMuc(BaseModel):
     tenHM = Column(String(100), nullable=False)
