@@ -171,7 +171,7 @@ def load_taiKhoan(taiKhoan_id):
 @role_required(TaiKhoanRole.RECEPTIONIST)
 def nhanVienTiepNhan_view():
     # B2: Truy vấn số lượng phiếu tiếp nhận hợp lệ trong ngày và đối chiếu số xe tối đa
-    thong_ke = dao.get_thong_ke_tiep_nhan_hom_nay()
+    thongKe = dao.get_thong_ke_tiep_nhan_hom_nay()
 
     # Nút "Làm mới" thuần HTML: xóa trắng session form và mở lại modal trống
     if request.args.get('reset') == '1':
@@ -184,110 +184,110 @@ def nhanVienTiepNhan_view():
         return redirect(url_for('nhanVienTiepNhan_view'))
 
     # Lấy dữ liệu lỗi form (B5.1), kết quả tra cứu biển số (B4.1/B4.3), xác nhận đổi SĐT hoặc thông tin KH giữ lại (B4.2)
-    form_errors = session.pop('ptn_form_errors', {})
-    lookup_info = session.pop('ptn_lookup_info', None)
-    sdt_conflict = session.pop('ptn_sdt_conflict', None)
-    open_modal_flag = session.pop('ptn_open_modal', False)
-    form_data = session.pop('ptn_form_data', None)
-    is_kept_customer = False
-    if form_data is None:
-        kept = session.pop('kept_customer', None)
-        if kept:
-            form_data = kept
-            is_kept_customer = True
+    formErrors = session.pop('ptn_form_errors', {})
+    lookupInfo = session.pop('ptn_lookup_info', None)
+    sdtConflict = session.pop('ptn_sdt_conflict', None)
+    moModalTuSession = session.pop('ptn_open_modal', False)
+    formData = session.pop('ptn_form_data', None)
+    isKeptCustomer = False
+    if formData is None:
+        khachHangGiuLai = session.pop('kept_customer', None)
+        if khachHangGiuLai:
+            formData = khachHangGiuLai
+            isKeptCustomer = True
         else:
-            form_data = {}
+            formData = {}
 
-    auto_open_modal = bool(
-        open_modal_flag or form_errors or sdt_conflict or (is_kept_customer and not thong_ke['da_dat_toi_da'])
+    autoOpenModal = bool(
+        moModalTuSession or formErrors or sdtConflict or (isKeptCustomer and not thongKe['da_dat_toi_da'])
     )
 
     # Tra cứu & phân trang danh sách phiếu tiếp nhận
-    kw = request.args.get('kw', '').strip()
-    trang_thai = request.args.get('trang_thai', '').strip()
+    tuKhoa = request.args.get('kw', '').strip()
+    trangThai = request.args.get('trang_thai', '').strip()
     ngay = request.args.get('ngay', '').strip()
-    page = request.args.get('page', 1, type=int)
-    if page < 1:
-        page = 1
+    trang = request.args.get('page', 1, type=int)
+    if trang < 1:
+        trang = 1
 
-    ds_phieu, total_phieu = dao.tra_cuu_phieu_tiep_nhan(
-        kw=kw, trang_thai=trang_thai, ngay=ngay, page=page
+    danhSachPhieu, tongSoPhieu = dao.tra_cuu_phieu_tiep_nhan(
+        tuKhoa=tuKhoa, trangThai=trangThai, ngay=ngay, trang=trang
     )
-    page_size = app.config.get('PAGE_SIZE', 6)
-    pages = math.ceil(total_phieu / page_size) if total_phieu > 0 else 1
+    soDongMoiTrang = app.config.get('PAGE_SIZE', 6)
+    tongSoTrang = math.ceil(tongSoPhieu / soDongMoiTrang) if tongSoPhieu > 0 else 1
 
     return render_template(
         'nguoiDung/nhanVienTiepNhanUI.html',
-        thong_ke=thong_ke,
-        form_data=form_data,
-        form_errors=form_errors,
-        lookup_info=lookup_info,
-        sdt_conflict=sdt_conflict,
-        is_kept_customer=is_kept_customer,
-        auto_open_modal=auto_open_modal,
-        ds_phieu=ds_phieu,
-        total_phieu=total_phieu,
-        pages=pages,
-        current_page=page,
-        trang_thai_list=[t.value for t in TrangThaiPhieuTiepNhan]
+        thong_ke=thongKe,
+        form_data=formData,
+        form_errors=formErrors,
+        lookup_info=lookupInfo,
+        sdt_conflict=sdtConflict,
+        is_kept_customer=isKeptCustomer,
+        auto_open_modal=autoOpenModal,
+        ds_phieu=danhSachPhieu,
+        total_phieu=tongSoPhieu,
+        pages=tongSoTrang,
+        current_page=trang,
+        trang_thai_list=[trangThaiItem.value for trangThaiItem in TrangThaiPhieuTiepNhan]
     )
 
 
 @app.route('/nhanVienTiepNhan/tra-cuu-xe', methods=['post'])
 @role_required(TaiKhoanRole.RECEPTIONIST)
 def tra_cuu_xe_tiep_nhan_process():
-    """B4.1 & B4.3: Tra cứu biển số xe trong CSDL bằng thuần Python/HTML và tự động điền vào form."""
-    bien_so_raw = request.form.get('bienSo', '').strip()
-    bien_so = dao.normalize_bien_so(bien_so_raw)
-    loai_xe = request.form.get('loaiXe', '').strip()
-    ho_ten_nd = request.form.get('hoTenND', '').strip()
-    so_dt = request.form.get('soDT', '').strip()
-    loi_mo_ta = request.form.get('loiMoTa', '').strip()
-    giu_thong_tin_kh = bool(request.form.get('giuThongTinKH'))
+    # B4.1 & B4.3: Tra cứu biển số xe trong CSDL bằng thuần Python/HTML và tự động điền vào form
+    bienSoNhap = request.form.get('bienSo', '').strip()
+    bienSo = dao.normalize_bien_so(bienSoNhap)
+    loaiXe = request.form.get('loaiXe', '').strip()
+    hoTenKhachHang = request.form.get('hoTenND', '').strip()
+    soDienThoai = request.form.get('soDT', '').strip()
+    loiMoTa = request.form.get('loiMoTa', '').strip()
+    giuThongTinKhachHang = bool(request.form.get('giuThongTinKH'))
 
-    form_data = {
-        'bienSo': bien_so or bien_so_raw,
-        'loaiXe': loai_xe,
-        'hoTenND': ho_ten_nd,
-        'soDT': so_dt,
-        'loiMoTa': loi_mo_ta,
-        'giuThongTinKH': giu_thong_tin_kh
+    formData = {
+        'bienSo': bienSo or bienSoNhap,
+        'loaiXe': loaiXe,
+        'hoTenND': hoTenKhachHang,
+        'soDT': soDienThoai,
+        'loiMoTa': loiMoTa,
+        'giuThongTinKH': giuThongTinKhachHang
     }
-    errors = {}
-    lookup_info = None
+    formErrors = {}
+    lookupInfo = None
 
-    if bien_so:
-        xe = dao.get_xe_by_bien_so(bien_so)
+    if bienSo:
+        xe = dao.get_xe_by_bien_so(bienSo)
         if xe:
             # B4.1: Tự động điền tên khách hàng, số điện thoại và loại xe từ dữ liệu lịch sử
-            form_data['bienSo'] = xe.bienSo
-            form_data['loaiXe'] = xe.loaiXe
+            formData['bienSo'] = xe.bienSo
+            formData['loaiXe'] = xe.loaiXe
             if xe.khachHang:
-                form_data['hoTenND'] = xe.khachHang.hoTenND
-                form_data['soDT'] = xe.khachHang.soDT
+                formData['hoTenND'] = xe.khachHang.hoTenND
+                formData['soDT'] = xe.khachHang.soDT
 
             # B4.3: Kiểm tra xe đang ở trạng thái Phiếu chờ hoặc Đang xử lý
-            phieu_active = dao.get_phieu_dang_xu_ly_cua_xe(xe.id)
-            if phieu_active:
-                msg = (
+            phieuDangXuLy = dao.get_phieu_dang_xu_ly_cua_xe(xe.id)
+            if phieuDangXuLy:
+                thongBaoCanhBao = (
                     f"Xe đang trong quá trình sửa chữa, không thể tạo phiếu mới! "
-                    f"(Phiếu #{phieu_active.id} - {phieu_active.trangThai})"
+                    f"(Phiếu #{phieuDangXuLy.id} - {phieuDangXuLy.trangThai})"
                 )
-                errors['bienSo'] = 'Xe đang trong quá trình sửa chữa, không thể tạo phiếu mới!'
-                lookup_info = {'type': 'warning', 'msg': msg, 'dang_sua_chua': True}
+                formErrors['bienSo'] = 'Xe đang trong quá trình sửa chữa, không thể tạo phiếu mới!'
+                lookupInfo = {'type': 'warning', 'msg': thongBaoCanhBao, 'dang_sua_chua': True}
             else:
-                lookup_info = {
+                lookupInfo = {
                     'type': 'info',
                     'msg': f"Đã tìm thấy xe {xe.bienSo} trong lịch sử — tự động điền thông tin khách hàng và loại xe.",
                     'dang_sua_chua': False
                 }
-        elif not dao.is_valid_bien_so(bien_so):
-            errors['bienSo'] = 'Biển số xe sai định dạng! (VD: 59-X1 123.45 hoặc 51A-123.45)'
+        elif not dao.is_valid_bien_so(bienSo):
+            formErrors['bienSo'] = 'Biển số xe sai định dạng! (VD: 59-X1 123.45 hoặc 51A-123.45)'
 
-    session['ptn_form_data'] = form_data
-    session['ptn_form_errors'] = errors
-    if lookup_info:
-        session['ptn_lookup_info'] = lookup_info
+    session['ptn_form_data'] = formData
+    session['ptn_form_errors'] = formErrors
+    if lookupInfo:
+        session['ptn_lookup_info'] = lookupInfo
     session['ptn_open_modal'] = True
 
     return redirect(url_for('nhanVienTiepNhan_view'))
@@ -301,204 +301,204 @@ def lap_phieu_tiep_nhan_process():
         flash('Đã vượt quá số xe tối đa trong ngày!', 'danger')
         return redirect(url_for('nhanVienTiepNhan_view'))
 
-    ho_ten_nd = request.form.get('hoTenND', '').strip()
-    so_dt = request.form.get('soDT', '').strip()
-    bien_so_raw = request.form.get('bienSo', '').strip()
-    bien_so = dao.normalize_bien_so(bien_so_raw)
-    loai_xe = request.form.get('loaiXe', '').strip()
-    loi_mo_ta = request.form.get('loiMoTa', '').strip()
-    giu_thong_tin_kh = bool(request.form.get('giuThongTinKH'))
-    hanh_dong_sdt = request.form.get('hanhDongSDT', '').strip()
+    hoTenKhachHang = request.form.get('hoTenND', '').strip()
+    soDienThoai = request.form.get('soDT', '').strip()
+    bienSoNhap = request.form.get('bienSo', '').strip()
+    bienSo = dao.normalize_bien_so(bienSoNhap)
+    loaiXe = request.form.get('loaiXe', '').strip()
+    loiMoTa = request.form.get('loiMoTa', '').strip()
+    giuThongTinKhachHang = bool(request.form.get('giuThongTinKH'))
+    hanhDongSDT = request.form.get('hanhDongSDT', '').strip()
 
-    errors = {}
-    flashed_specific = False
-    sdt_conflict = None
+    formErrors = {}
+    daThongBaoRieng = False
+    sdtConflict = None
 
     # B5.1: Kiểm tra trường bắt buộc và định dạng biển số / số điện thoại
-    if not bien_so:
-        errors['bienSo'] = 'Vui lòng nhập biển số xe!'
-    elif not dao.is_valid_bien_so(bien_so):
-        errors['bienSo'] = 'Biển số xe sai định dạng! (VD: 59-X1 123.45 hoặc 51A-123.45)'
+    if not bienSo:
+        formErrors['bienSo'] = 'Vui lòng nhập biển số xe!'
+    elif not dao.is_valid_bien_so(bienSo):
+        formErrors['bienSo'] = 'Biển số xe sai định dạng! (VD: 59-X1 123.45 hoặc 51A-123.45)'
 
-    if not loai_xe or loai_xe not in ('Xe máy', 'Ô tô'):
-        errors['loaiXe'] = 'Vui lòng chọn loại xe (Ô tô / Xe máy)!'
+    if not loaiXe or loaiXe not in ('Xe máy', 'Ô tô'):
+        formErrors['loaiXe'] = 'Vui lòng chọn loại xe (Ô tô / Xe máy)!'
 
-    if not ho_ten_nd:
-        errors['hoTenND'] = 'Vui lòng nhập tên khách hàng!'
+    if not hoTenKhachHang:
+        formErrors['hoTenND'] = 'Vui lòng nhập tên khách hàng!'
 
-    if not so_dt:
-        errors['soDT'] = 'Vui lòng nhập số điện thoại!'
-    elif not dao.is_valid_so_dt(so_dt):
-        errors['soDT'] = 'Số điện thoại sai định dạng (phải gồm 10 chữ số và bắt đầu bằng số 0)!'
+    if not soDienThoai:
+        formErrors['soDT'] = 'Vui lòng nhập số điện thoại!'
+    elif not dao.is_valid_so_dt(soDienThoai):
+        formErrors['soDT'] = 'Số điện thoại sai định dạng (phải gồm 10 chữ số và bắt đầu bằng số 0)!'
 
-    if not loi_mo_ta:
-        errors['loiMoTa'] = 'Vui lòng nhập mô tả lỗi / tình trạng xe!'
+    if not loiMoTa:
+        formErrors['loiMoTa'] = 'Vui lòng nhập mô tả lỗi / tình trạng xe!'
 
     # B4.3: Kiểm tra biển số xe đang gắn với phiếu ở trạng thái Phiếu chờ hoặc Đang xử lý
     xe = None
-    if 'bienSo' not in errors:
-        xe = dao.get_xe_by_bien_so(bien_so)
+    if 'bienSo' not in formErrors:
+        xe = dao.get_xe_by_bien_so(bienSo)
         if xe and dao.get_phieu_dang_xu_ly_cua_xe(xe.id):
-            msg_b43 = 'Xe đang trong quá trình sửa chữa, không thể tạo phiếu mới!'
-            errors['bienSo'] = msg_b43
-            flash(msg_b43, 'warning')
-            flashed_specific = True
+            thongBaoDangSua = 'Xe đang trong quá trình sửa chữa, không thể tạo phiếu mới!'
+            formErrors['bienSo'] = thongBaoDangSua
+            flash(thongBaoDangSua, 'warning')
+            daThongBaoRieng = True
 
     # Kiểm tra ràng buộc SĐT duy nhất & trường hợp khách cũ dùng SĐT mới
-    if 'soDT' not in errors and 'hoTenND' not in errors and 'bienSo' not in errors:
-        nd_existing = dao.get_nguoi_dung_by_so_dt(so_dt)
+    if 'soDT' not in formErrors and 'hoTenND' not in formErrors and 'bienSo' not in formErrors:
+        nguoiDungHienTai = dao.get_nguoi_dung_by_so_dt(soDienThoai)
 
-        if nd_existing and nd_existing.loaiND != 'Khách hàng':
-            errors['soDT'] = 'Số điện thoại này đang thuộc tài khoản nhân viên/quản trị trong hệ thống!'
-        elif xe and xe.khachHang and xe.khachHang.soDT != so_dt:
-            chu_cu = xe.khachHang
-            co_tai_khoan = chu_cu.taiKhoan is not None
-            sdt_da_ton_tai_nguoi_khac = bool(nd_existing and nd_existing.id != chu_cu.id)
+        if nguoiDungHienTai and nguoiDungHienTai.loaiND != 'Khách hàng':
+            formErrors['soDT'] = 'Số điện thoại này đang thuộc tài khoản nhân viên/quản trị trong hệ thống!'
+        elif xe and xe.khachHang and xe.khachHang.soDT != soDienThoai:
+            chuXeCu = xe.khachHang
+            coTaiKhoan = chuXeCu.taiKhoan is not None
+            sdtDaTonTaiNguoiKhac = bool(nguoiDungHienTai and nguoiDungHienTai.id != chuXeCu.id)
 
-            if co_tai_khoan:
+            if coTaiKhoan:
                 # Chủ xe cũ đã có tài khoản: không tự sửa SĐT tài khoản tại form tiếp nhận
-                if hanh_dong_sdt != 'doi_chu_xe':
-                    sdt_conflict = {
+                if hanhDongSDT != 'doi_chu_xe':
+                    sdtConflict = {
                         'co_tai_khoan': True,
                         'bien_so': xe.bienSo,
-                        'old_name': chu_cu.hoTenND,
-                        'old_sdt': chu_cu.soDT,
-                        'new_sdt': so_dt,
-                        'sdt_da_ton_tai': sdt_da_ton_tai_nguoi_khac
+                        'old_name': chuXeCu.hoTenND,
+                        'old_sdt': chuXeCu.soDT,
+                        'new_sdt': soDienThoai,
+                        'sdt_da_ton_tai': sdtDaTonTaiNguoiKhac
                     }
-                    errors['soDT'] = (
-                        f"Chủ xe '{chu_cu.hoTenND}' đã có tài khoản ({chu_cu.soDT}). "
+                    formErrors['soDT'] = (
+                        f"Chủ xe '{chuXeCu.hoTenND}' đã có tài khoản ({chuXeCu.soDT}). "
                         f"Không thể sửa SĐT tài khoản tại đây — chỉ có thể xác nhận đổi sang chủ mới bên dưới."
                     )
-                    flashed_specific = True
-                elif nd_existing and nd_existing.hoTenND.strip().lower() != ho_ten_nd.lower():
-                    errors['soDT'] = (
-                        f"Số điện thoại này đã thuộc khách hàng '{nd_existing.hoTenND}'. Vui lòng kiểm tra lại!"
+                    daThongBaoRieng = True
+                elif nguoiDungHienTai and nguoiDungHienTai.hoTenND.strip().lower() != hoTenKhachHang.lower():
+                    formErrors['soDT'] = (
+                        f"Số điện thoại này đã thuộc khách hàng '{nguoiDungHienTai.hoTenND}'. Vui lòng kiểm tra lại!"
                     )
             else:
                 # Trường hợp 2: Chủ xe cũ là khách vãng lai chưa có tài khoản
-                if hanh_dong_sdt not in ('cap_nhat_sdt', 'doi_chu_xe'):
-                    sdt_conflict = {
+                if hanhDongSDT not in ('cap_nhat_sdt', 'doi_chu_xe'):
+                    sdtConflict = {
                         'co_tai_khoan': False,
                         'bien_so': xe.bienSo,
-                        'old_name': chu_cu.hoTenND,
-                        'old_sdt': chu_cu.soDT,
-                        'new_sdt': so_dt,
-                        'sdt_da_ton_tai': sdt_da_ton_tai_nguoi_khac
+                        'old_name': chuXeCu.hoTenND,
+                        'old_sdt': chuXeCu.soDT,
+                        'new_sdt': soDienThoai,
+                        'sdt_da_ton_tai': sdtDaTonTaiNguoiKhac
                     }
-                    errors['soDT'] = (
-                        f"Xe {xe.bienSo} đang lưu SĐT cũ {chu_cu.soDT} ({chu_cu.hoTenND}). "
+                    formErrors['soDT'] = (
+                        f"Xe {xe.bienSo} đang lưu SĐT cũ {chuXeCu.soDT} ({chuXeCu.hoTenND}). "
                         f"Vui lòng chọn phương án xử lý SĐT mới bên dưới rồi bấm Lưu phiếu lại!"
                     )
-                    flashed_specific = True
-                elif hanh_dong_sdt == 'cap_nhat_sdt':
-                    if sdt_da_ton_tai_nguoi_khac:
-                        sdt_conflict = {
+                    daThongBaoRieng = True
+                elif hanhDongSDT == 'cap_nhat_sdt':
+                    if sdtDaTonTaiNguoiKhac:
+                        sdtConflict = {
                             'co_tai_khoan': False,
                             'bien_so': xe.bienSo,
-                            'old_name': chu_cu.hoTenND,
-                            'old_sdt': chu_cu.soDT,
-                            'new_sdt': so_dt,
+                            'old_name': chuXeCu.hoTenND,
+                            'old_sdt': chuXeCu.soDT,
+                            'new_sdt': soDienThoai,
                             'sdt_da_ton_tai': True
                         }
-                        errors['soDT'] = (
-                            f"Số điện thoại {so_dt} đã thuộc khách hàng '{nd_existing.hoTenND}', "
+                        formErrors['soDT'] = (
+                            f"Số điện thoại {soDienThoai} đã thuộc khách hàng '{nguoiDungHienTai.hoTenND}', "
                             f"không thể cập nhật trùng! Hãy chọn 'Xe đã đổi sang chủ mới' nếu đúng là khách này."
                         )
-                        flashed_specific = True
-                elif hanh_dong_sdt == 'doi_chu_xe':
-                    if nd_existing and nd_existing.hoTenND.strip().lower() != ho_ten_nd.lower():
-                        sdt_conflict = {
+                        daThongBaoRieng = True
+                elif hanhDongSDT == 'doi_chu_xe':
+                    if nguoiDungHienTai and nguoiDungHienTai.hoTenND.strip().lower() != hoTenKhachHang.lower():
+                        sdtConflict = {
                             'co_tai_khoan': False,
                             'bien_so': xe.bienSo,
-                            'old_name': chu_cu.hoTenND,
-                            'old_sdt': chu_cu.soDT,
-                            'new_sdt': so_dt,
+                            'old_name': chuXeCu.hoTenND,
+                            'old_sdt': chuXeCu.soDT,
+                            'new_sdt': soDienThoai,
                             'sdt_da_ton_tai': True
                         }
-                        errors['soDT'] = (
-                            f"Số điện thoại {so_dt} đã đăng ký cho khách hàng '{nd_existing.hoTenND}'. "
+                        formErrors['soDT'] = (
+                            f"Số điện thoại {soDienThoai} đã đăng ký cho khách hàng '{nguoiDungHienTai.hoTenND}'. "
                             f"Vui lòng nhập đúng tên khách hàng này hoặc kiểm tra lại SĐT!"
                         )
-                        flashed_specific = True
-        elif nd_existing and nd_existing.hoTenND.strip().lower() != ho_ten_nd.lower():
-            errors['soDT'] = (
-                f"Số điện thoại này đã được đăng ký cho khách hàng '{nd_existing.hoTenND}'. "
+                        daThongBaoRieng = True
+        elif nguoiDungHienTai and nguoiDungHienTai.hoTenND.strip().lower() != hoTenKhachHang.lower():
+            formErrors['soDT'] = (
+                f"Số điện thoại này đã được đăng ký cho khách hàng '{nguoiDungHienTai.hoTenND}'. "
                 f"Vui lòng kiểm tra lại!"
             )
 
-    if errors:
-        if not flashed_specific:
+    if formErrors:
+        if not daThongBaoRieng:
             flash('Thông tin nhập chưa hợp lệ! Vui lòng kiểm tra lại các trường được đánh dấu đỏ.', 'danger')
-        session['ptn_form_errors'] = errors
-        if sdt_conflict:
-            session['ptn_sdt_conflict'] = sdt_conflict
+        session['ptn_form_errors'] = formErrors
+        if sdtConflict:
+            session['ptn_sdt_conflict'] = sdtConflict
         session['ptn_form_data'] = {
-            'hoTenND': ho_ten_nd,
-            'soDT': so_dt,
-            'bienSo': bien_so or bien_so_raw,
-            'loaiXe': loai_xe,
-            'loiMoTa': loi_mo_ta,
-            'giuThongTinKH': giu_thong_tin_kh,
-            'hanhDongSDT': hanh_dong_sdt
+            'hoTenND': hoTenKhachHang,
+            'soDT': soDienThoai,
+            'bienSo': bienSo or bienSoNhap,
+            'loaiXe': loaiXe,
+            'loiMoTa': loiMoTa,
+            'giuThongTinKH': giuThongTinKhachHang,
+            'hanhDongSDT': hanhDongSDT
         }
         return redirect(url_for('nhanVienTiepNhan_view'))
 
     # B6: Lưu phiếu tiếp nhận với ngày nhận hiện tại và trạng thái Phiếu chờ
     try:
-        ptn = dao.lap_phieu_tiep_nhan(
-            ho_ten_kh=ho_ten_nd,
-            so_dt=so_dt,
-            bien_so=bien_so,
-            loai_xe=loai_xe,
-            loi_mo_ta=loi_mo_ta,
-            nhan_vien_id=current_user.nguoiDung_id,
-            hanh_dong_sdt=hanh_dong_sdt
+        phieuTiepNhan = dao.lap_phieu_tiep_nhan(
+            hoTenKhachHang=hoTenKhachHang,
+            soDienThoai=soDienThoai,
+            bienSo=bienSo,
+            loaiXe=loaiXe,
+            loiMoTa=loiMoTa,
+            nhanVienId=current_user.nguoiDung_id,
+            hanhDongSDT=hanhDongSDT
         )
         flash(
-            f'Lập phiếu tiếp nhận #{ptn.id} cho xe {ptn.xe.bienSo} thành công! Trạng thái: Phiếu chờ.',
+            f'Lập phiếu tiếp nhận #{phieuTiepNhan.id} cho xe {phieuTiepNhan.xe.bienSo} thành công! Trạng thái: Phiếu chờ.',
             'success'
         )
         # B4.2: Giữ nguyên tên khách hàng và SĐT nếu nhân viên tích chọn
-        if giu_thong_tin_kh:
+        if giuThongTinKhachHang:
             session['kept_customer'] = {
-                'hoTenND': ho_ten_nd,
-                'soDT': so_dt,
+                'hoTenND': hoTenKhachHang,
+                'soDT': soDienThoai,
                 'giuThongTinKH': True
             }
-    except ValueError as ve:
-        flash(str(ve), 'warning')
+    except ValueError as loiNghiepVu:
+        flash(str(loiNghiepVu), 'warning')
     except Exception:
         flash('Hệ thống xảy ra lỗi khi lưu phiếu tiếp nhận! Vui lòng thử lại.', 'danger')
 
     return redirect(url_for('nhanVienTiepNhan_view'))
 
 
-@app.route('/nhanVienTiepNhan/huy-phieu/<int:ptn_id>', methods=['post'])
+@app.route('/nhanVienTiepNhan/huy-phieu/<int:maPhieuTiepNhan>', methods=['post'])
 @role_required(TaiKhoanRole.RECEPTIONIST)
-def huy_phieu_tiep_nhan_process(ptn_id):
+def huy_phieu_tiep_nhan_process(maPhieuTiepNhan):
     try:
-        ok, msg = dao.huy_phieu_tiep_nhan(ptn_id)
-        flash(msg, 'success' if ok else 'warning')
+        thanhCong, thongBao = dao.huy_phieu_tiep_nhan(maPhieuTiepNhan)
+        flash(thongBao, 'success' if thanhCong else 'warning')
     except Exception:
         flash('Hệ thống xảy ra lỗi khi hủy phiếu tiếp nhận!', 'danger')
 
-    kw = request.form.get('kw', '').strip()
-    trang_thai = request.form.get('trang_thai', '').strip()
+    tuKhoa = request.form.get('kw', '').strip()
+    trangThai = request.form.get('trang_thai', '').strip()
     ngay = request.form.get('ngay', '').strip()
-    page = request.form.get('page', 1, type=int)
+    trang = request.form.get('page', 1, type=int)
 
-    params = {}
-    if kw:
-        params['kw'] = kw
-    if trang_thai:
-        params['trang_thai'] = trang_thai
+    thamSoUrl = {}
+    if tuKhoa:
+        thamSoUrl['kw'] = tuKhoa
+    if trangThai:
+        thamSoUrl['trang_thai'] = trangThai
     if ngay:
-        params['ngay'] = ngay
-    if page and page > 1:
-        params['page'] = page
+        thamSoUrl['ngay'] = ngay
+    if trang and trang > 1:
+        thamSoUrl['page'] = trang
 
-    return redirect(url_for('nhanVienTiepNhan_view', **params))
+    return redirect(url_for('nhanVienTiepNhan_view', **thamSoUrl))
 
 
 @app.route('/khachHang')
