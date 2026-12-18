@@ -7,8 +7,6 @@
 
 {% block content %}
 
-{% set auto_open_modal = (form_errors | length > 0) or (is_kept_customer and not thong_ke.da_dat_toi_da) %}
-
 <!-- Thanh tổng quan hạn mức tiếp nhận xe trong ngày (B2) & Nút mở form nổi Lập phiếu (B1) -->
 <div class="mb-4 py-3 px-4 rounded-3 shadow-sm"
      style="background: linear-gradient(135deg, #f4f8fc 0%, #e9f0f8 100%); border: 1px solid #d0dfef;">
@@ -79,9 +77,8 @@
 
 <!-- Thông báo Flash -->
 {% with messages = get_flashed_messages(with_categories=true) %}
-{% set ns = namespace(flashed_list=messages) %}
-{% if ns.flashed_list %}
-{% for category, msg in ns.flashed_list %}
+{% if messages %}
+{% for category, msg in messages %}
 <div class="alert alert-{{ category }} alert-dismissible fade show py-2 text-center fw-semibold shadow-sm mb-3" role="alert">
     {{ msg }}
     <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
@@ -90,7 +87,7 @@
 {% endif %}
 {% endwith %}
 
-<!-- BẢNG DANH SÁCH & TRA CỨU PHIẾU TIẾP NHẬN (TOÀN MÀN HÌNH) -->
+<!-- BẢNG DANH SÁCH & TRA CỨU PHIẾU TIẾP NHẬN -->
 <div class="card shadow-sm">
     <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
          style="background-color: #93b0d0;">
@@ -203,21 +200,12 @@
                     {% endif %}
                 </td>
                 <td class="text-end pe-3 text-nowrap">
-                    <!-- Xem chi tiết -->
+                    <!-- Xem chi tiết (thuần HTML/Bootstrap Modal theo từng dòng) -->
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary me-1"
                             title="Xem chi tiết phiếu"
                             data-bs-toggle="modal"
-                            data-bs-target="#detailPhieuModal"
-                            data-ptn-id="{{ p.id }}"
-                            data-bien-so="{{ p.xe.bienSo }}"
-                            data-loai-xe="{{ p.xe.loaiXe }}"
-                            data-khach-hang="{{ p.xe.khachHang.hoTenND }}"
-                            data-so-dt="{{ p.xe.khachHang.soDT }}"
-                            data-ngay-nhan="{{ p.ngayNhan.strftime('%H:%M:%S %d/%m/%Y') }}"
-                            data-nhan-vien="{{ p.nhanVienTiepNhan.hoTenND if p.nhanVienTiepNhan else '' }}"
-                            data-trang-thai="{{ p.trangThai }}"
-                            data-loi-mo-ta="{{ p.loiMoTa }}">
+                            data-bs-target="#detailPhieuModal-{{ p.id }}">
                         <i class="bi bi-eye"></i>
                     </button>
 
@@ -227,10 +215,7 @@
                             class="btn btn-sm btn-danger"
                             title="Hủy phiếu chờ"
                             data-bs-toggle="modal"
-                            data-bs-target="#confirmCancelModal"
-                            data-ptn-id="{{ p.id }}"
-                            data-bien-so="{{ p.xe.bienSo }}"
-                            data-khach-hang="{{ p.xe.khachHang.hoTenND }}">
+                            data-bs-target="#confirmCancelModal-{{ p.id }}">
                         <i class="bi bi-x-circle"></i>
                     </button>
                     {% else %}
@@ -291,12 +276,14 @@
 </div>
 
 <!-- MODAL NỔI: LẬP PHIẾU TIẾP NHẬN (UC01) -->
+{% set khoa_luu = thong_ke.da_dat_toi_da or (lookup_info and lookup_info.dang_sua_chua) %}
 <div class="modal fade"
      id="lapPhieuModal"
      tabindex="-1"
      aria-labelledby="lapPhieuModalLabel"
      aria-hidden="true"
-     data-auto-open="{{ 'true' if auto_open_modal else 'false' }}">
+     data-auto-open="{{ 'true' if auto_open_modal else 'false' }}"
+     data-focus-target="{{ 'loiMoTa' if (lookup_info and not lookup_info.dang_sua_chua) else ('loaiXe' if (form_data.get('bienSo') and not form_data.get('loaiXe')) else 'bienSo') }}">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
@@ -311,11 +298,7 @@
                 </div>
             </div>
 
-            <form id="lap-phieu-form"
-                  method="post"
-                  action="/nhanVienTiepNhan/lap-phieu"
-                  data-da-dat-toi-da="{{ 'true' if thong_ke.da_dat_toi_da else 'false' }}"
-                  novalidate>
+            <form id="lap-phieu-form" method="post" action="/nhanVienTiepNhan/lap-phieu">
                 <div class="modal-body p-4 bg-light">
                     <!-- B2.1: Thông báo vượt hạn mức ngay trong form nổi -->
                     {% if thong_ke.da_dat_toi_da %}
@@ -327,14 +310,19 @@
 
                     <!-- B4.2: Thông báo đang giữ thông tin khách hàng để nhập xe tiếp theo -->
                     {% if is_kept_customer and not thong_ke.da_dat_toi_da %}
-                    <div id="kept-customer-alert" class="alert alert-success py-2 px-3 small mb-3">
+                    <div class="alert alert-success py-2 px-3 small mb-3">
                         <i class="bi bi-person-check-fill me-1"></i>
                         Đã lưu phiếu trước thành công! Đang giữ thông tin khách hàng <strong>{{ form_data.get('hoTenND') }}</strong> để nhập tiếp xe tiếp theo.
                     </div>
                     {% endif %}
 
-                    <!-- Khung hiển thị kết quả tra cứu biển số B4.1 / B4.3 -->
-                    <div id="xe-lookup-alert" class="d-none" role="alert"></div>
+                    <!-- B4.1 / B4.3: Kết quả tra cứu biển số từ server (dao.py + index.py) -->
+                    {% if lookup_info %}
+                    <div class="alert alert-{{ lookup_info.type }} py-2 px-3 small {% if lookup_info.dang_sua_chua %}fw-semibold{% endif %} mb-3" role="alert">
+                        <i class="bi {% if lookup_info.dang_sua_chua %}bi-exclamation-triangle-fill{% else %}bi-check-circle-fill{% endif %} me-1"></i>
+                        {{ lookup_info.msg }}
+                    </div>
+                    {% endif %}
 
                     <fieldset {% if thong_ke.da_dat_toi_da %}disabled{% endif %}>
                         <!-- Biển số xe & Loại xe -->
@@ -345,21 +333,24 @@
                                 </label>
                                 <div class="input-group has-validation">
                                     <input type="text"
-                                           class="form-control text-uppercase {% if form_errors.get('bienSo') %}is-invalid{% endif %}"
+                                           class="form-control text-uppercase {% if form_errors.get('bienSo') %}is-invalid{% elif lookup_info and not lookup_info.dang_sua_chua %}is-valid{% endif %}"
                                            id="bienSo"
                                            name="bienSo"
                                            value="{{ form_data.get('bienSo', '') }}"
                                            placeholder="VD: 59-X1 123.45 hoặc 51A-123.45"
                                            required>
+                                    <!-- Tra cứu biển số thuần HTML (submit về /nhanVienTiepNhan/tra-cuu-xe) -->
                                     <button class="btn btn-outline-secondary bg-white"
-                                            type="button"
+                                            type="submit"
                                             id="btn-tra-cuu-xe"
+                                            formaction="/nhanVienTiepNhan/tra-cuu-xe"
+                                            formnovalidate
                                             title="Tra cứu biển số trong lịch sử">
                                         <i class="bi bi-search me-1"></i>Tra cứu
                                     </button>
-                                    <div class="invalid-feedback">
-                                        {{ form_errors.get('bienSo', 'Vui lòng nhập biển số xe đúng định dạng!') }}
-                                    </div>
+                                    {% if form_errors.get('bienSo') %}
+                                    <div class="invalid-feedback">{{ form_errors.get('bienSo') }}</div>
+                                    {% endif %}
                                 </div>
                             </div>
 
@@ -375,9 +366,9 @@
                                     <option value="Xe máy" {% if form_data.get('loaiXe') == 'Xe máy' %}selected{% endif %}>Xe máy</option>
                                     <option value="Ô tô" {% if form_data.get('loaiXe') == 'Ô tô' %}selected{% endif %}>Ô tô</option>
                                 </select>
-                                <div class="invalid-feedback">
-                                    {{ form_errors.get('loaiXe', 'Vui lòng chọn loại xe!') }}
-                                </div>
+                                {% if form_errors.get('loaiXe') %}
+                                <div class="invalid-feedback">{{ form_errors.get('loaiXe') }}</div>
+                                {% endif %}
                             </div>
                         </div>
 
@@ -394,9 +385,9 @@
                                        value="{{ form_data.get('hoTenND', '') }}"
                                        placeholder="Nhập họ và tên khách hàng..."
                                        required>
-                                <div class="invalid-feedback">
-                                    {{ form_errors.get('hoTenND', 'Vui lòng nhập tên khách hàng!') }}
-                                </div>
+                                {% if form_errors.get('hoTenND') %}
+                                <div class="invalid-feedback">{{ form_errors.get('hoTenND') }}</div>
+                                {% endif %}
                             </div>
 
                             <div class="col-md-5 mb-3">
@@ -411,12 +402,49 @@
                                        value="{{ form_data.get('soDT', '') }}"
                                        placeholder="Nhập 10 chữ số (VD: 0901234567)..."
                                        required>
-                                <div class="invalid-feedback">
-                                    {{ form_errors.get('soDT', 'Số điện thoại không hợp lệ!') }}
-                                </div>
-                                <div id="sdt-lookup-hint" class="form-text text-success fw-semibold d-none"></div>
+                                {% if form_errors.get('soDT') %}
+                                <div class="invalid-feedback">{{ form_errors.get('soDT') }}</div>
+                                {% endif %}
                             </div>
                         </div>
+
+                        <!-- Xác nhận xử lý khi xe đã có lịch sử nhưng nhập SĐT mới (thuần HTML/Jinja2) -->
+                        {% if sdt_conflict %}
+                        <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
+                            <div class="fw-bold mb-1">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                Phát hiện thay đổi SĐT cho xe {{ sdt_conflict.bien_so }} (SĐT cũ: {{ sdt_conflict.old_sdt }} - {{ sdt_conflict.old_name }})
+                            </div>
+
+                            {% if not sdt_conflict.co_tai_khoan and not sdt_conflict.sdt_da_ton_tai %}
+                            <div class="form-check mb-1">
+                                <input class="form-check-input"
+                                       type="radio"
+                                       name="hanhDongSDT"
+                                       id="hd-cap-nhat-sdt"
+                                       value="cap_nhat_sdt"
+                                       {% if form_data.get('hanhDongSDT') == 'cap_nhat_sdt' or not form_data.get('hanhDongSDT') %}checked{% endif %}>
+                                <label class="form-check-label" for="hd-cap-nhat-sdt">
+                                    <strong>Cập nhật SĐT mới ({{ sdt_conflict.new_sdt }}) cho chính khách hàng cũ</strong>
+                                    (giữ nguyên 1 khách hàng & toàn bộ lịch sử xe)
+                                </label>
+                            </div>
+                            {% endif %}
+
+                            <div class="form-check mb-0">
+                                <input class="form-check-input"
+                                       type="radio"
+                                       name="hanhDongSDT"
+                                       id="hd-doi-chu-xe"
+                                       value="doi_chu_xe"
+                                       {% if form_data.get('hanhDongSDT') == 'doi_chu_xe' or sdt_conflict.co_tai_khoan or sdt_conflict.sdt_da_ton_tai %}checked{% endif %}>
+                                <label class="form-check-label" for="hd-doi-chu-xe">
+                                    <strong>Xe đã đổi sang chủ mới</strong>
+                                    (giữ nguyên khách hàng cũ, liên kết xe sang SĐT {{ sdt_conflict.new_sdt }})
+                                </label>
+                            </div>
+                        </div>
+                        {% endif %}
 
                         <!-- Lỗi mô tả -->
                         <div class="mb-3">
@@ -429,9 +457,9 @@
                                       rows="3"
                                       placeholder="Ghi nhận mô tả lỗi hoặc yêu cầu kiểm tra từ khách hàng..."
                                       required>{{ form_data.get('loiMoTa', '') }}</textarea>
-                            <div class="invalid-feedback">
-                                {{ form_errors.get('loiMoTa', 'Vui lòng nhập mô tả lỗi!') }}
-                            </div>
+                            {% if form_errors.get('loiMoTa') %}
+                            <div class="invalid-feedback">{{ form_errors.get('loiMoTa') }}</div>
+                            {% endif %}
                         </div>
 
                         <!-- B4.2: Tùy chọn giữ thông tin khách hàng -->
@@ -450,12 +478,11 @@
                 </div>
 
                 <div class="modal-footer bg-white d-flex justify-content-between">
-                    <button type="button"
-                            id="btn-lam-moi"
-                            class="btn btn-outline-secondary fw-semibold"
-                            {% if thong_ke.da_dat_toi_da %}disabled{% endif %}>
+                    <!-- Nút Làm mới thuần HTML -->
+                    <a href="/nhanVienTiepNhan?reset=1"
+                       class="btn btn-outline-secondary fw-semibold {% if thong_ke.da_dat_toi_da %}disabled{% endif %}">
                         <i class="bi bi-arrow-counterclockwise me-1"></i>Làm mới
-                    </button>
+                    </a>
 
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-danger fw-semibold" data-bs-dismiss="modal">
@@ -465,7 +492,7 @@
                                 id="btn-luu-phieu"
                                 class="btn text-white fw-bold px-4"
                                 style="background-color: #45688e; border-color: #45688e;"
-                                {% if thong_ke.da_dat_toi_da %}disabled{% endif %}>
+                                {% if khoa_luu %}disabled{% endif %}>
                             <i class="bi bi-save me-1"></i>Lưu phiếu
                         </button>
                     </div>
@@ -475,23 +502,82 @@
     </div>
 </div>
 
-<!-- Modal Xác nhận Hủy phiếu chờ -->
-<div class="modal fade" id="confirmCancelModal" tabindex="-1" aria-hidden="true">
+<!-- MODAL CHI TIẾT & MODAL HỦY PHIẾU (THUẦN JINJA2 + BOOTSTRAP, KHÔNG CẦN JS) -->
+{% for p in ds_phieu %}
+<!-- Modal Chi tiết Phiếu #{{ p.id }} -->
+<div class="modal fade" id="detailPhieuModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                <h5 class="modal-title fw-bold">Chi tiết phiếu tiếp nhận #{{ p.id }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 small">
+                    <div class="col-6">
+                        <div class="text-muted">Biển số xe</div>
+                        <div class="fw-bold fs-6" style="color: #45688e;">{{ p.xe.bienSo }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Loại xe</div>
+                        <div class="fw-semibold">{{ p.xe.loaiXe }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Khách hàng</div>
+                        <div class="fw-semibold">{{ p.xe.khachHang.hoTenND }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Số điện thoại</div>
+                        <div class="fw-semibold">{{ p.xe.khachHang.soDT }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Thời điểm tiếp nhận</div>
+                        <div class="fw-semibold">{{ p.ngayNhan.strftime('%H:%M:%S %d/%m/%Y') }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Trạng thái</div>
+                        <div class="fw-bold">{{ p.trangThai }}</div>
+                    </div>
+                    <div class="col-12">
+                        <div class="text-muted">Nhân viên tiếp nhận</div>
+                        <div class="fw-semibold">{{ p.nhanVienTiepNhan.hoTenND if p.nhanVienTiepNhan else '' }}</div>
+                    </div>
+                    <div class="col-12">
+                        <div class="text-muted mb-1">Mô tả lỗi / Tình trạng xe</div>
+                        <div class="p-2 rounded bg-light border" style="white-space: pre-wrap;">{{ p.loiMoTa }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn text-white fw-semibold"
+                        style="background-color: #45688e; border-color: #45688e;"
+                        data-bs-dismiss="modal">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if p.trangThai == 'Phiếu chờ' %}
+<!-- Modal Xác nhận Hủy Phiếu #{{ p.id }} -->
+<div class="modal fade" id="confirmCancelModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
                 <h5 class="modal-title fw-bold">Xác nhận hủy phiếu tiếp nhận</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <form id="cancel-ptn-form" method="post" action="">
+            <form method="post" action="/nhanVienTiepNhan/huy-phieu/{{ p.id }}">
                 <div class="modal-body">
                     <p class="mb-2">
                         Bạn có chắc chắn muốn hủy phiếu tiếp nhận
-                        <strong id="cancel-ptn-id" style="color: #45688e;"></strong> không?
+                        <strong style="color: #45688e;">#{{ p.id }}</strong> không?
                     </p>
                     <div class="p-3 rounded bg-light border small">
-                        <div class="mb-1"><strong>Biển số xe:</strong> <span id="cancel-bien-so"></span></div>
-                        <div><strong>Khách hàng:</strong> <span id="cancel-khach-hang"></span></div>
+                        <div class="mb-1"><strong>Biển số xe:</strong> {{ p.xe.bienSo }}</div>
+                        <div><strong>Khách hàng:</strong> {{ p.xe.khachHang.hoTenND }}</div>
                     </div>
                     <p class="text-muted small mt-2 mb-0">
                         Sau khi hủy, phiếu sẽ chuyển sang trạng thái <strong>Đã hủy</strong> và không tính vào hạn mức xe trong ngày.
@@ -510,64 +596,8 @@
         </div>
     </div>
 </div>
-
-<!-- Modal Chi tiết Phiếu tiếp nhận -->
-<div class="modal fade" id="detailPhieuModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
-                <h5 class="modal-title fw-bold">
-                    Chi tiết phiếu tiếp nhận <span id="detail-ma-ptn"></span>
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="row g-3 small">
-                    <div class="col-6">
-                        <div class="text-muted">Biển số xe</div>
-                        <div id="detail-bien-so" class="fw-bold fs-6" style="color: #45688e;"></div>
-                    </div>
-                    <div class="col-6">
-                        <div class="text-muted">Loại xe</div>
-                        <div id="detail-loai-xe" class="fw-semibold"></div>
-                    </div>
-                    <div class="col-6">
-                        <div class="text-muted">Khách hàng</div>
-                        <div id="detail-khach-hang" class="fw-semibold"></div>
-                    </div>
-                    <div class="col-6">
-                        <div class="text-muted">Số điện thoại</div>
-                        <div id="detail-so-dt" class="fw-semibold"></div>
-                    </div>
-                    <div class="col-6">
-                        <div class="text-muted">Thời điểm tiếp nhận</div>
-                        <div id="detail-ngay-nhan" class="fw-semibold"></div>
-                    </div>
-                    <div class="col-6">
-                        <div class="text-muted">Trạng thái</div>
-                        <div id="detail-trang-thai" class="fw-bold"></div>
-                    </div>
-                    <div class="col-12">
-                        <div class="text-muted">Nhân viên tiếp nhận</div>
-                        <div id="detail-nhan-vien" class="fw-semibold"></div>
-                    </div>
-                    <div class="col-12">
-                        <div class="text-muted mb-1">Mô tả lỗi / Tình trạng xe</div>
-                        <div id="detail-loi-mo-ta" class="p-2 rounded bg-light border" style="white-space: pre-wrap;"></div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button"
-                        class="btn text-white fw-semibold"
-                        style="background-color: #45688e; border-color: #45688e;"
-                        data-bs-dismiss="modal">
-                    Đóng
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
+{% endif %}
+{% endfor %}
 
 <script src="{{ url_for('static', filename='js/tiepNhan.js') }}"></script>
 {% endblock %}

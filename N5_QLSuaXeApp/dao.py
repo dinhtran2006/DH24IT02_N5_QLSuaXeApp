@@ -211,7 +211,7 @@ def get_nguoi_dung_by_so_dt(so_dt):
     return NguoiDung.query.filter(NguoiDung.soDT == so_dt.strip()).first()
 
 
-def lap_phieu_tiep_nhan(ho_ten_kh, so_dt, bien_so, loai_xe, loi_mo_ta, nhan_vien_id):
+def lap_phieu_tiep_nhan(ho_ten_kh, so_dt, bien_so, loai_xe, loi_mo_ta, nhan_vien_id, hanh_dong_sdt=None):
     #Lưu thông tin khách hàng, xe (nếu chưa có) và tạo phiếu tiếp nhận ở trạng thái Phiếu chờ (B6)
     ho_ten_kh = ho_ten_kh.strip()
     so_dt = so_dt.strip()
@@ -226,15 +226,25 @@ def lap_phieu_tiep_nhan(ho_ten_kh, so_dt, bien_so, loai_xe, loi_mo_ta, nhan_vien
         if get_phieu_dang_xu_ly_cua_xe(xe.id):
             raise ValueError('Xe đang trong quá trình sửa chữa, không thể tạo phiếu mới!')
 
-        # Nếu SĐT nhập vào khác với chủ xe cũ thì liên kết sang khách hàng tương ứng
+        # Xử lý khi SĐT nhập vào khác với SĐT chủ xe cũ đang lưu trong CSDL
         if xe.khachHang and xe.khachHang.soDT != so_dt:
-            kh_theo_sdt = get_nguoi_dung_by_so_dt(so_dt)
-            if kh_theo_sdt:
-                xe.khachHang = kh_theo_sdt
+            if hanh_dong_sdt == 'cap_nhat_sdt' and xe.khachHang.taiKhoan is None:
+                # Khách vãng lai chưa có tài khoản: cập nhật SĐT mới trực tiếp trên bản ghi khách hàng cũ
+                if check_existing_soDT(so_dt, exclude_id=xe.khachHang.id):
+                    raise ValueError('Số điện thoại mới đã tồn tại trong hệ thống, không thể cập nhật trùng!')
+                xe.khachHang.soDT = so_dt
+                xe.khachHang.hoTenND = ho_ten_kh
+            elif hanh_dong_sdt == 'doi_chu_xe':
+                # Xe đã sang tên chủ mới: giữ nguyên chủ cũ, liên kết xe sang chủ mới
+                kh_theo_sdt = get_nguoi_dung_by_so_dt(so_dt)
+                if kh_theo_sdt:
+                    xe.khachHang = kh_theo_sdt
+                else:
+                    kh_moi = NguoiDung(hoTenND=ho_ten_kh, soDT=so_dt, loaiND='Khách hàng')
+                    db.session.add(kh_moi)
+                    xe.khachHang = kh_moi
             else:
-                kh_moi = NguoiDung(hoTenND=ho_ten_kh, soDT=so_dt, loaiND='Khách hàng')
-                db.session.add(kh_moi)
-                xe.khachHang = kh_moi
+                raise ValueError('Vui lòng xác nhận phương án xử lý khi thay đổi số điện thoại của xe đã có lịch sử!')
 
         xe.loaiXe = loai_xe
     else:
