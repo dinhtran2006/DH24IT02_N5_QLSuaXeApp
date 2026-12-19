@@ -85,6 +85,9 @@ def add_taiKhoan(hoTenND, soDT, username, password, avatar):
 BIEN_SO_REGEX = re.compile(
     r'^[1-9][0-9]-?(?:[A-Z]{1,2}[0-9]?|MĐ[0-9]?)[-\s]?(?:[0-9]{3}\.[0-9]{2}|[0-9]{4,5})$'
 )
+BIEN_SO_FORMAT_REGEX = re.compile(
+    r'^([1-9][0-9])-?([A-Z]{1,2}[0-9]?|MĐ[0-9]?)[-\s]?([0-9]{3}\.[0-9]{2}|[0-9]{4,5})$'
+)
 
 
 def normalize_bien_so(bienSo):
@@ -94,13 +97,33 @@ def normalize_bien_so(bienSo):
     bienSoChuan = re.sub(r'\s*-\s*', '-', bienSoChuan)
     bienSoChuan = re.sub(r'\s*\.\s*', '.', bienSoChuan)
     bienSoChuan = re.sub(r'\s+', ' ', bienSoChuan)
-    return bienSoChuan
+
+    match = BIEN_SO_FORMAT_REGEX.match(bienSoChuan)
+    if not match:
+        return bienSoChuan
+
+    maTinh, seri, soThuTu = match.groups()
+    soSach = soThuTu.replace('.', '')
+    # Biển 5 số tự chèn dấu chấm (12345 -> 123.45), biển 4 số giữ nguyên
+    soChuan = f"{soSach[:3]}.{soSach[3:]}" if len(soSach) == 5 else soSach
+    return f"{maTinh}{seri}-{soChuan}"
 
 
 def clean_bien_so_key(bienSo):
     if not bienSo:
         return ''
     return re.sub(r'[\s\-\.]', '', bienSo.strip().upper())
+
+
+def chuan_hoa_cot_bien_so_db():
+    # Biểu thức SQL chuẩn hóa cột Xe.bienSo (in hoa, bỏ dấu '-', '.', khoảng trắng) để tái sử dụng khi tra cứu
+    return func.replace(
+        func.replace(
+            func.replace(func.upper(Xe.bienSo), '-', ''),
+            '.', ''
+        ),
+        ' ', ''
+    )
 
 
 def is_valid_bien_so(bienSo):
@@ -163,20 +186,20 @@ def get_thong_ke_tiep_nhan_hom_nay():
 
     soLuongTheoTrangThai = {trangThai: soLuong for trangThai, soLuong in ketQuaThongKe}
     soPhieuCho = soLuongTheoTrangThai.get(TrangThaiPhieuTiepNhan.PHIEU_CHO.value, 0)
-    soDangXuLy = soLuongTheoTrangThai.get(TrangThaiPhieuTiepNhan.DANG_XU_LY.value, 0)
-    soHoanThanh = soLuongTheoTrangThai.get(TrangThaiPhieuTiepNhan.HOAN_THANH.value, 0)
-    soDaHuy = soLuongTheoTrangThai.get(TrangThaiPhieuTiepNhan.DA_HUY.value, 0)
-    soXeHopLe = soPhieuCho + soDangXuLy + soHoanThanh
+    soPhieuDangXuLy = soLuongTheoTrangThai.get(TrangThaiPhieuTiepNhan.DANG_XU_LY.value, 0)
+    soPhieuHoanThanh = soLuongTheoTrangThai.get(TrangThaiPhieuTiepNhan.HOAN_THANH.value, 0)
+    soPhieuDaHuy = soLuongTheoTrangThai.get(TrangThaiPhieuTiepNhan.DA_HUY.value, 0)
+    soXeHopLe = soPhieuCho + soPhieuDangXuLy + soPhieuHoanThanh
 
     return {
         'so_xe_hop_le': soXeHopLe,
         'so_xe_toi_da': soXeToiDa,
-        'con_lai': max(0, soXeToiDa - soXeHopLe),
-        'da_dat_toi_da': soXeHopLe >= soXeToiDa,
+        'so_xe_con_lai': max(0, soXeToiDa - soXeHopLe),
+        'nhan_du_so_xe_trong_ngay': soXeHopLe >= soXeToiDa,
         'so_phieu_cho': soPhieuCho,
-        'so_dang_xu_ly': soDangXuLy,
-        'so_hoan_thanh': soHoanThanh,
-        'so_da_huy': soDaHuy
+        'so_phieu_dang_xu_ly': soPhieuDangXuLy,
+        'so_phieu_hoan_thanh': soPhieuHoanThanh,
+        'so_phieu_da_huy': soPhieuDaHuy
     }
 
 
@@ -184,14 +207,7 @@ def get_xe_by_bien_so(bienSo):
     tuKhoaBienSo = clean_bien_so_key(bienSo)
     if not tuKhoaBienSo:
         return None
-    bienSoTrongDB = func.replace(
-        func.replace(
-            func.replace(func.upper(Xe.bienSo), '-', ''),
-            '.', ''
-        ),
-        ' ', ''
-    )
-    return Xe.query.filter(bienSoTrongDB == tuKhoaBienSo).first()
+    return Xe.query.filter(chuan_hoa_cot_bien_so_db() == tuKhoaBienSo).first()
 
 
 def get_phieu_dang_xu_ly_cua_xe(xeId):
@@ -240,7 +256,7 @@ def lap_phieu_tiep_nhan(hoTenKhachHang, soDienThoai, bienSo, loaiXe, loiMoTa, nh
                 if khachHangTheoSDT:
                     xe.khachHang = khachHangTheoSDT
                 else:
-                    khachHangMoi = NguoiDung(hoTenND=hoTenKhachHang, soDT=soDienThoai, loaiND='Khách hàng')
+                    khachHangMoi = NguoiDung(hoTenND=hoTenKhachHang, soDT=soDienThoai)
                     db.session.add(khachHangMoi)
                     xe.khachHang = khachHangMoi
             else:
@@ -251,7 +267,7 @@ def lap_phieu_tiep_nhan(hoTenKhachHang, soDienThoai, bienSo, loaiXe, loiMoTa, nh
         # Xe mới: tìm khách hàng theo SĐT hoặc tạo mới
         khachHang = get_nguoi_dung_by_so_dt(soDienThoai)
         if not khachHang:
-            khachHang = NguoiDung(hoTenND=hoTenKhachHang, soDT=soDienThoai, loaiND='Khách hàng')
+            khachHang = NguoiDung(hoTenND=hoTenKhachHang, soDT=soDienThoai)
             db.session.add(khachHang)
 
         xe = Xe(bienSo=bienSo, loaiXe=loaiXe, khachHang=khachHang)
@@ -278,20 +294,13 @@ def tra_cuu_phieu_tiep_nhan(tuKhoa=None, trangThai=None, ngay=None, trang=1):
     if tuKhoa and tuKhoa.strip():
         tuKhoaChuan = tuKhoa.strip()
         tuKhoaBienSo = clean_bien_so_key(tuKhoaChuan)
-        bienSoTrongDB = func.replace(
-            func.replace(
-                func.replace(func.upper(Xe.bienSo), '-', ''),
-                '.', ''
-            ),
-            ' ', ''
-        )
         dieuKienLoc = [
             Xe.bienSo.contains(tuKhoaChuan),
             NguoiDung.hoTenND.contains(tuKhoaChuan),
             NguoiDung.soDT.contains(tuKhoaChuan)
         ]
         if tuKhoaBienSo:
-            dieuKienLoc.append(bienSoTrongDB.contains(tuKhoaBienSo))
+            dieuKienLoc.append(chuan_hoa_cot_bien_so_db().contains(tuKhoaBienSo))
         query = query.filter(or_(*dieuKienLoc))
 
     if trangThai and trangThai.strip():

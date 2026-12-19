@@ -199,7 +199,7 @@ def nhanVienTiepNhan_view():
             formData = {}
 
     autoOpenModal = bool(
-        moModalTuSession or formErrors or sdtConflict or (isKeptCustomer and not thongKe['da_dat_toi_da'])
+        moModalTuSession or formErrors or sdtConflict or (isKeptCustomer and not thongKe['nhan_du_so_xe_trong_ngay'])
     )
 
     # Tra cứu & phân trang danh sách phiếu tiếp nhận
@@ -298,7 +298,7 @@ def tra_cuu_xe_tiep_nhan_process():
 def lap_phieu_tiep_nhan_process():
     # B2 & B2.1: Kiểm tra hạn mức số xe tối đa trong ngày
     if not dao.kiem_tra_so_xe_toi_da():
-        flash('Đã vượt quá số xe tối đa trong ngày!', 'danger')
+        flash('Đã nhận đủ số xe trong ngày!', 'warning')
         return redirect(url_for('nhanVienTiepNhan_view'))
 
     hoTenKhachHang = request.form.get('hoTenND', '').strip()

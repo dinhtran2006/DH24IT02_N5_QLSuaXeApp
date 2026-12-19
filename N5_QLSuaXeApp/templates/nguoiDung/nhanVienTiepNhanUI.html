@@ -7,7 +7,7 @@
 
 {% block content %}
 
-<!-- Thanh tổng quan hạn mức tiếp nhận xe trong ngày (B2) & Nút mở form nổi Lập phiếu (B1) -->
+<!-- Thanh tổng quan hạn mức tiếp nhận xe trong ngày (B2) và Nút mở form nổi Lập phiếu (B1) -->
 <div class="mb-4 py-3 px-4 rounded-3 shadow-sm"
      style="background: linear-gradient(135deg, #f4f8fc 0%, #e9f0f8 100%); border: 1px solid #d0dfef;">
     <div class="row align-items-center g-3">
@@ -16,15 +16,15 @@
                 <span class="fw-bold text-uppercase small" style="color: #45688e;">
                     <i class="bi bi-speedometer2 me-1"></i>Hạn mức tiếp nhận hôm nay
                 </span>
-                <span class="fw-bold {% if thong_ke.da_dat_toi_da %}text-danger{% else %}text-dark{% endif %}">
+                <span class="fw-bold {% if thong_ke.nhan_du_so_xe_trong_ngay %}text-warning{% else %}text-dark{% endif %}">
                     {{ thong_ke.so_xe_hop_le }} / {{ thong_ke.so_xe_toi_da }} xe
                 </span>
             </div>
             {% set ti_le = ((thong_ke.so_xe_hop_le / thong_ke.so_xe_toi_da) * 100) if thong_ke.so_xe_toi_da > 0 else 100 %}
             <div class="progress bg-white border" style="height: 10px;">
-                <div class="progress-bar {% if thong_ke.da_dat_toi_da %}bg-danger{% endif %}"
+                <div class="progress-bar {% if thong_ke.nhan_du_so_xe_trong_ngay %}bg-warning{% endif %}"
                      role="progressbar"
-                     style="width: {{ 100 if ti_le > 100 else ti_le }}%; {% if not thong_ke.da_dat_toi_da %}background-color: #45688e;{% endif %}"
+                     style="width: {{ 100 if ti_le > 100 else ti_le }}%; {% if not thong_ke.nhan_du_so_xe_trong_ngay %}background-color: #45688e;{% endif %}"
                      aria-valuenow="{{ thong_ke.so_xe_hop_le }}"
                      aria-valuemin="0"
                      aria-valuemax="{{ thong_ke.so_xe_toi_da }}">
@@ -35,21 +35,21 @@
         <div class="col-12 col-lg-5">
             <div class="d-flex flex-wrap justify-content-lg-center align-items-center gap-2">
                 <span class="badge rounded-pill px-3 py-2 fw-semibold bg-white border"
-                      style="color: {% if thong_ke.da_dat_toi_da %}#dc3545{% else %}#45688e{% endif %}; font-size: 0.85rem;">
-                    Còn nhận: {{ thong_ke.con_lai }} xe
+                      style="color: {% if thong_ke.nhan_du_so_xe_trong_ngay %}#b45309{% else %}#45688e{% endif %}; font-size: 0.85rem;">
+                    Còn nhận: {{ thong_ke.so_xe_con_lai }} xe
                 </span>
                 <span class="badge rounded-pill px-3 py-2 fw-semibold bg-warning text-dark" style="font-size: 0.85rem;">
                     Phiếu chờ: {{ thong_ke.so_phieu_cho }}
                 </span>
                 <span class="badge rounded-pill px-3 py-2 fw-semibold text-white"
                       style="background-color: #45688e; font-size: 0.85rem;">
-                    Đang xử lý: {{ thong_ke.so_dang_xu_ly }}
+                    Đang xử lý: {{ thong_ke.so_phieu_dang_xu_ly }}
                 </span>
                 <span class="badge rounded-pill px-3 py-2 fw-semibold bg-success text-white" style="font-size: 0.85rem;">
-                    Hoàn thành: {{ thong_ke.so_hoan_thanh }}
+                    Hoàn thành: {{ thong_ke.so_phieu_hoan_thanh }}
                 </span>
                 <span class="badge rounded-pill px-3 py-2 fw-semibold bg-secondary text-white" style="font-size: 0.85rem;">
-                    Đã hủy: {{ thong_ke.so_da_huy }}
+                    Đã hủy: {{ thong_ke.so_phieu_da_huy }}
                 </span>
             </div>
         </div>
@@ -68,10 +68,10 @@
 </div>
 
 <!-- B2.1: Cảnh báo khi đạt/vượt số xe tối đa trong ngày -->
-{% if thong_ke.da_dat_toi_da %}
-<div class="alert alert-danger d-flex align-items-center justify-content-center py-2 fw-semibold shadow-sm mb-3" role="alert">
-    <i class="bi bi-exclamation-octagon-fill me-2 fs-5"></i>
-    <span>Đã vượt quá số xe tối đa trong ngày ({{ thong_ke.so_xe_hop_le }}/{{ thong_ke.so_xe_toi_da }} xe)! Chức năng lưu phiếu tiếp nhận mới tạm khóa.</span>
+{% if thong_ke.nhan_du_so_xe_trong_ngay %}
+<div class="alert alert-warning d-flex align-items-center justify-content-center py-2 fw-semibold shadow-sm mb-3" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+    <span>Đã nhận đủ số xe trong ngày ({{ thong_ke.so_xe_hop_le }}/{{ thong_ke.so_xe_toi_da }} xe)! Chức năng lưu phiếu tiếp nhận mới tạm khóa.</span>
 </div>
 {% endif %}
 
@@ -134,7 +134,7 @@
                 </button>
                 {% if request.args.get('kw') or request.args.get('trang_thai') or request.args.get('ngay') %}
                 <a href="/nhanVienTiepNhan"
-                   class="btn btn-sm btn-outline-secondary"
+                   class="btn btn-sm btn-danger"
                    title="Xóa bộ lọc">
                     <i class="bi bi-x-lg"></i>
                 </a>
@@ -276,7 +276,7 @@
 </div>
 
 <!-- MODAL NỔI: LẬP PHIẾU TIẾP NHẬN (UC01) -->
-{% set khoa_luu = thong_ke.da_dat_toi_da or (lookup_info and lookup_info.dang_sua_chua) %}
+{% set khoa_luu = thong_ke.nhan_du_so_xe_trong_ngay or (lookup_info and lookup_info.dang_sua_chua) %}
 <div class="modal fade"
      id="lapPhieuModal"
      tabindex="-1"
@@ -301,15 +301,15 @@
             <form id="lap-phieu-form" method="post" action="/nhanVienTiepNhan/lap-phieu">
                 <div class="modal-body p-4 bg-light">
                     <!-- B2.1: Thông báo vượt hạn mức ngay trong form nổi -->
-                    {% if thong_ke.da_dat_toi_da %}
-                    <div class="alert alert-danger py-2 px-3 small fw-semibold mb-3" role="alert">
-                        <i class="bi bi-exclamation-octagon-fill me-1"></i>
-                        Đã vượt quá số xe tối đa trong ngày ({{ thong_ke.so_xe_hop_le }}/{{ thong_ke.so_xe_toi_da }} xe)! Không thể lưu thêm phiếu tiếp nhận mới.
+                    {% if thong_ke.nhan_du_so_xe_trong_ngay %}
+                    <div class="alert alert-warning py-2 px-3 small fw-semibold mb-3" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        Đã nhận đủ số xe trong ngày ({{ thong_ke.so_xe_hop_le }}/{{ thong_ke.so_xe_toi_da }} xe)! Không thể lưu thêm phiếu tiếp nhận mới.
                     </div>
                     {% endif %}
 
                     <!-- B4.2: Thông báo đang giữ thông tin khách hàng để nhập xe tiếp theo -->
-                    {% if is_kept_customer and not thong_ke.da_dat_toi_da %}
+                    {% if is_kept_customer and not thong_ke.nhan_du_so_xe_trong_ngay %}
                     <div class="alert alert-success py-2 px-3 small mb-3">
                         <i class="bi bi-person-check-fill me-1"></i>
                         Đã lưu phiếu trước thành công! Đang giữ thông tin khách hàng <strong>{{ form_data.get('hoTenND') }}</strong> để nhập tiếp xe tiếp theo.
@@ -324,8 +324,8 @@
                     </div>
                     {% endif %}
 
-                    <fieldset {% if thong_ke.da_dat_toi_da %}disabled{% endif %}>
-                        <!-- Biển số xe & Loại xe -->
+                    <fieldset {% if thong_ke.nhan_du_so_xe_trong_ngay %}disabled{% endif %}>
+                        <!-- Biển số xe và Loại xe -->
                         <div class="row">
                             <div class="col-md-7 mb-3">
                                 <label for="bienSo" class="form-label fw-semibold" style="color: #45688e;">
@@ -337,10 +337,11 @@
                                            id="bienSo"
                                            name="bienSo"
                                            value="{{ form_data.get('bienSo', '') }}"
-                                           placeholder="VD: 59-X1 123.45 hoặc 51A-123.45"
+                                           placeholder="VD: 59X1-123.45 hoặc 51A-123.45"
                                            required>
                                     <!-- Tra cứu biển số thuần HTML (submit về /nhanVienTiepNhan/tra-cuu-xe) -->
-                                    <button class="btn btn-outline-secondary bg-white"
+                                    <button class="btn text-white fw-semibold"
+                                            style="background-color: #45688e; border-color: #45688e;"
                                             type="submit"
                                             id="btn-tra-cuu-xe"
                                             formaction="/nhanVienTiepNhan/tra-cuu-xe"
@@ -372,7 +373,7 @@
                             </div>
                         </div>
 
-                        <!-- Tên khách hàng & Số điện thoại -->
+                        <!-- Tên khách hàng và Số điện thoại -->
                         <div class="row">
                             <div class="col-md-7 mb-3">
                                 <label for="hoTenND" class="form-label fw-semibold" style="color: #45688e;">
@@ -394,13 +395,13 @@
                                 <label for="soDT" class="form-label fw-semibold" style="color: #45688e;">
                                     Số điện thoại <span class="text-danger">*</span>
                                 </label>
-                                <input type="tel"
+                                <input type="number"
                                        class="form-control {% if form_errors.get('soDT') %}is-invalid{% endif %}"
                                        id="soDT"
                                        name="soDT"
-                                       maxlength="10"
                                        value="{{ form_data.get('soDT', '') }}"
                                        placeholder="Nhập 10 chữ số (VD: 0901234567)..."
+                                       oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)"
                                        required>
                                 {% if form_errors.get('soDT') %}
                                 <div class="invalid-feedback">{{ form_errors.get('soDT') }}</div>
@@ -426,7 +427,7 @@
                                        {% if form_data.get('hanhDongSDT') == 'cap_nhat_sdt' or not form_data.get('hanhDongSDT') %}checked{% endif %}>
                                 <label class="form-check-label" for="hd-cap-nhat-sdt">
                                     <strong>Cập nhật SĐT mới ({{ sdt_conflict.new_sdt }}) cho chính khách hàng cũ</strong>
-                                    (giữ nguyên 1 khách hàng & toàn bộ lịch sử xe)
+                                    (giữ nguyên 1 khách hàng và toàn bộ lịch sử xe)
                                 </label>
                             </div>
                             {% endif %}
@@ -480,7 +481,7 @@
                 <div class="modal-footer bg-white d-flex justify-content-between">
                     <!-- Nút Làm mới thuần HTML -->
                     <a href="/nhanVienTiepNhan?reset=1"
-                       class="btn btn-outline-secondary fw-semibold {% if thong_ke.da_dat_toi_da %}disabled{% endif %}">
+                       class="btn btn-outline-secondary fw-semibold {% if thong_ke.nhan_du_so_xe_trong_ngay %}disabled{% endif %}">
                         <i class="bi bi-arrow-counterclockwise me-1"></i>Làm mới
                     </a>
 
