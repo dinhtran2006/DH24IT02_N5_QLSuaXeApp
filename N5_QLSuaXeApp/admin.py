@@ -204,10 +204,30 @@ class QuyDinhView(BaseAdminView):
 
 
 class StatsView(AuthenticatedBaseView):
+    extra_css = AuthenticatedBaseView.extra_css + ['/static/css/admin_stats_view.css']
+
     #Tạo một trang thống kê độc lập
     @expose('/')
     def index(self):
-        return self.render('admin/stats.html')
+        loai = request.args.get('loai') or 'doanh-thu'
+        tu_ngay = (request.args.get('tu_ngay') or '').strip()
+        den_ngay = (request.args.get('den_ngay') or '').strip()
+        context = {}
+
+        if loai == 'doanh-thu':
+            pass
+        elif loai == 'tiep-nhan':
+            page = request.args.get('page', 1, type=int)
+            tn_tong, ds_phieu_tiep_nhan, phan_trang = dao.stats_ty_le_loai_xe(tu_ngay, den_ngay, trang=page)
+            context = {
+                'tn_tong': tn_tong,
+                'ds_phieu_tiep_nhan': ds_phieu_tiep_nhan,
+                'phan_trang': phan_trang
+            }
+        else:
+            pass
+
+        return self.render('admin/stats.html', **context)
 
 class LogoutView(AuthenticatedBaseView):
     @expose('/')

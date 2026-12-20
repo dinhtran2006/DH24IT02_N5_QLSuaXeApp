@@ -1,3 +1,5 @@
+import math
+
 from N5_QLSuaXeApp.model import (
     HangMuc, LinhKien, TaiKhoan, NguoiDung,
     Xe, PhieuTiepNhan, QuyDinh, TrangThaiPhieuTiepNhan
@@ -429,3 +431,81 @@ def huy_phieu_tiep_nhan(maPhieuTiepNhan):
     phieuTiepNhan.capNhatTrangThai(TrangThaiPhieuTiepNhan.DA_HUY.value)
     db.session.commit()
     return True, f'Đã hủy phiếu tiếp nhận #{phieuTiepNhan.id} (biển số {phieuTiepNhan.xe.bienSo}) thành công!'
+
+
+#DAO LÀM BÁO CÁO THỐNG KÊ
+def _parse_date_range(tu_ngay=None, den_ngay=None):
+    start, end = None, None
+    try:
+        if tu_ngay:
+            start = datetime.strptime(tu_ngay.strip(), '%Y-%m-%d')
+    except ValueError:
+        pass
+    try:
+        if den_ngay:
+            # Cộng 1 ngày để so sánh < end, tránh sót các phiếu trong ngày den_ngay (cột DateTime)
+            end = datetime.strptime(den_ngay.strip(), '%Y-%m-%d') + timedelta(days=1)
+    except ValueError:
+        pass
+    return start, end
+
+def stats_ty_le_loai_xe(tu_ngay=None, den_ngay=None, trang=1):
+    start, end = _parse_date_range(tu_ngay, den_ngay)
+
+    base_query = (
+        db.session.query(PhieuTiepNhan, Xe, NguoiDung)
+        .join(Xe, PhieuTiepNhan.xe_id == Xe.id)
+        .join(NguoiDung, Xe.khachHang_id == NguoiDung.id)
+        .filter(PhieuTiepNhan.trangThai != TrangThaiPhieuTiepNhan.DA_HUY.value)
+    )
+
+    if start:
+        base_query = base_query.filter(PhieuTiepNhan.ngayNhan >= start)
+    if end:
+        base_query = base_query.filter(PhieuTiepNhan.ngayNhan < end)
+
+    # 1. Đếm toàn bộ loại xe cho biểu đồ tròn (không bị ảnh hưởng bởi phân trang)
+    thong_ke_loai_xe = (
+        base_query.with_entities(Xe.loaiXe, func.count(PhieuTiepNhan.id))
+        .group_by(Xe.loaiXe)
+        .all()
+    )
+    so_xe_theo_loai = {loai: so_luong for loai, so_luong in thong_ke_loai_xe}
+    tn_tong = {
+        'so_o_to': so_xe_theo_loai.get('Ô tô', 0),
+        'so_xe_may': so_xe_theo_loai.get('Xe máy', 0)
+    }
+
+    # 2. Tính phân trang cho bảng danh sách phiếu tiếp nhận
+    tong_so_phieu = base_query.count()
+    so_dong_moi_trang = app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so_phieu / so_dong_moi_trang) if tong_so_phieu > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    # 3. Chỉ lấy dữ liệu của trang hiện tại
+    ket_qua = (
+        base_query.order_by(PhieuTiepNhan.ngayNhan.desc(), PhieuTiepNhan.id.desc())
+        .offset((trang_hien_tai - 1) * so_dong_moi_trang)
+        .limit(so_dong_moi_trang)
+        .all()
+    )
+
+    ds_phieu_tiep_nhan = [
+        {
+            'ngay_nhan': p.ngayNhan.strftime('%d/%m/%Y %H:%M') if p.ngayNhan else '',
+            'bien_so': xe.bienSo,
+            'loai_xe': xe.loaiXe,
+            'khach_hang': kh.hoTenND,
+            'loi_mo_ta': p.loiMoTa,
+            'trang_thai': p.trangThai
+        }
+        for p, xe, kh in ket_qua
+    ]
+
+    phan_trang = {
+        'page': trang_hien_tai,
+        'page_size': so_dong_moi_trang,
+        'total_items': tong_so_phieu,
+        'total_pages': tong_trang
+    }
+    return tn_tong, ds_phieu_tiep_nhan, phan_trang

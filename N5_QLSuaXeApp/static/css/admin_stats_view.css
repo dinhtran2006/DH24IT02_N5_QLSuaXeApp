@@ -1,0 +1,290 @@
+.stats-page {
+        padding: 8px 4px 28px;
+    }
+    .stats-subtitle {
+        color: #6c757d;
+        text-align: center;
+        margin: -4px 0 20px;
+        font-size: 14px;
+    }
+    .stats-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+    .stats-tab {
+        flex: 1 1 220px;
+        display: block;
+        padding: 14px 16px;
+        border-radius: 8px;
+        border: 1.5px solid #c6d7e9;
+        background-color: #f4f8fc;
+        color: #45688e;
+        text-decoration: none;
+        transition: all 0.15s ease;
+    }
+    .stats-tab:hover,
+    .stats-tab:focus {
+        background-color: #e6eff8;
+        border-color: #45688e;
+        color: #34506e;
+        text-decoration: none;
+    }
+    .stats-tab.active {
+        background-color: #45688e;
+        border-color: #45688e;
+        color: #ffffff;
+        box-shadow: 0 3px 10px rgba(69, 104, 142, 0.25);
+    }
+    .stats-tab-title {
+        font-weight: 700;
+        font-size: 15px;
+        text-transform: uppercase;
+        margin-bottom: 2px;
+    }
+    .stats-tab-desc {
+        font-size: 12px;
+        opacity: 0.85;
+    }
+    .stats-card {
+        background-color: #ffffff;
+        border: 1px solid #d0dfef;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+    .stats-card-header {
+        background-color: #93b0d0;
+        color: #ffffff;
+        padding: 11px 18px;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 14px;
+    }
+    .stats-card-body {
+        padding: 18px;
+    }
+    .stats-filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-end;
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 12px 14px;
+        margin-bottom: 18px;
+    }
+    .stats-filter-item {
+        flex: 1 1 160px;
+    }
+    .stats-filter-item label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: #45688e;
+        margin-bottom: 4px;
+    }
+    .stats-filter-actions {
+        display: flex;
+        gap: 8px;
+    }
+    .stats-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    .stats-kpi {
+        border: 1px solid #d0dfef;
+        border-left: 4px solid #45688e;
+        border-radius: 6px;
+        padding: 12px 14px;
+        background-color: #f9fbfd;
+    }
+    .stats-kpi.kpi-warning { border-left-color: #f0ad4e; }
+    .stats-kpi.kpi-success { border-left-color: #28a745; }
+    .stats-kpi.kpi-secondary { border-left-color: #6c757d; }
+    .stats-kpi-label {
+        font-size: 12px;
+        color: #6c757d;
+        margin-bottom: 4px;
+        font-weight: 600;
+    }
+    .stats-kpi-value {
+        font-size: 20px;
+        font-weight: 700;
+        color: #2c3e50;
+    }
+    .stats-section-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: #45688e;
+        text-transform: uppercase;
+        margin: 18px 0 10px;
+    }
+    .stats-table th {
+        background-color: #eef3f8;
+        color: #45688e;
+        vertical-align: middle;
+    }
+    .stats-empty {
+        text-align: center;
+        color: #6c757d;
+        padding: 28px 12px !important;
+    }
+
+    .stats-kpi-value-sm {
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.stats-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+.stats-chart-card {
+    border: 1px solid #d0dfef;
+    border-radius: 6px;
+    padding: 14px 16px;
+    background-color: #ffffff;
+    margin-bottom: 18px;
+}
+
+.stats-chart-grid .stats-chart-card {
+    margin-bottom: 0;
+}
+
+.stats-chart-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #45688e;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    text-align: center;
+}
+
+.stats-chart-box {
+    position: relative;
+    height: 300px;
+    width: 100%;
+}
+
+.stats-chart-empty {
+    text-align: center;
+    color: #6c757d;
+    padding: 48px 16px;
+    background-color: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+.stats-chart-note {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #6c757d;
+    text-align: center;
+}
+
+.stats-status-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.stats-badge-warning {
+    background-color: #fff3cd;
+    color: #856404;
+}
+
+.stats-badge-primary {
+    background-color: #e6eff8;
+    color: #45688e;
+}
+
+.stats-badge-success {
+    background-color: #d4edda;
+    color: #155724;
+}
+
+.stats-badge-secondary {
+    background-color: #e9ecef;
+    color: #495057;
+}
+
+.stats-pie-box {
+    position: relative;
+    height: 360px;
+    max-width: 520px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.stats-pagination-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.stats-pagination-info {
+    font-size: 13px;
+    color: #6c757d;
+}
+
+.stats-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.stats-page-link {
+    display: inline-block;
+    padding: 5px 11px;
+    font-size: 13px;
+    color: #45688e;
+    background-color: #ffffff;
+    border: 1px solid #c6d7e9;
+    border-radius: 5px;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+
+.stats-page-link:hover,
+.stats-page-link:focus {
+    background-color: #e6eff8;
+    border-color: #45688e;
+    color: #34506e;
+    text-decoration: none;
+}
+
+.stats-page-link.active {
+    background-color: #45688e;
+    border-color: #45688e;
+    color: #ffffff;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.stats-page-link.disabled {
+    color: #adb5bd;
+    background-color: #f8fafc;
+    border-color: #e2e8f0;
+    pointer-events: none;
+}
+
+.stats-page-ellipsis {
+    padding: 0 4px;
+    color: #6c757d;
+    font-size: 13px;
+}

@@ -1,5 +1,474 @@
 {% extends 'admin/master.html' %}
 
 {% block body %}
-<h1 class="text-success text-center mt-1">THỐNG KÊ BÁO CÁO</h1>
+{% set loai = request.args.get('loai') or 'doanh-thu' %}
+{% set tu_ngay = request.args.get('tu_ngay', '') %}
+{% set den_ngay = request.args.get('den_ngay', '') %}
+{% set loai_xe = request.args.get('loai_xe', '') %}
+
+<div class="stats-page">
+    <h1 class="text-center mt-1" style="font-weight: 700;">THỐNG KÊ BÁO CÁO</h1>
+    <p class="stats-subtitle">Theo dõi doanh thu, tỷ lệ loại xe và lỗi thường gặp tại Trung tâm sửa xe Chẽn Hào</p>
+
+    <!-- 3 tab tương ứng 3 yêu cầu thống kê -->
+    <div class="stats-tabs">
+        <a href="{{ url_for('.index', loai='doanh-thu') }}"
+           class="stats-tab {% if loai == 'doanh-thu' %}active{% endif %}">
+            <div class="stats-tab-title">1. Báo cáo doanh thu</div>
+            <div class="stats-tab-desc">Doanh thu theo ngày, tháng (tiền công, linh kiện, VAT)</div>
+        </a>
+
+        <a href="{{ url_for('.index', loai='tiep-nhan') }}"
+           class="stats-tab {% if loai == 'tiep-nhan' %}active{% endif %}">
+            <div class="stats-tab-title">2. Tỷ lệ loại xe</div>
+            <div class="stats-tab-desc">Biểu đồ tròn tỷ lệ ô tô, xe máy và danh sách tiếp nhận</div>
+        </a>
+
+        <a href="{{ url_for('.index', loai='loi-thuong-gap') }}"
+           class="stats-tab {% if loai not in ('doanh-thu', 'tiep-nhan') %}active{% endif %}">
+            <div class="stats-tab-title">3. Lỗi thường gặp</div>
+            <div class="stats-tab-desc">Biểu đồ tròn tần suất các lỗi / hạng mục sửa chữa</div>
+        </a>
+    </div>
+
+    {% if loai == 'doanh-thu' %}
+    <!-- ==================== 1. BÁO CÁO DOANH THU ==================== -->
+    {% set ky = request.args.get('ky') or 'thang' %}
+    {% set dt_tong = dt_tong | default({}, true) %}
+    {% set dt_rows = dt_rows | default([], true) %}
+
+    <div class="stats-card">
+        <div class="stats-card-header">Báo cáo doanh thu theo ngày, tháng</div>
+        <div class="stats-card-body">
+            <form method="get" action="{{ url_for('.index') }}" class="stats-filter">
+                <input type="hidden" name="loai" value="doanh-thu">
+                <div class="stats-filter-item">
+                    <label for="dt-tu-ngay">Từ ngày</label>
+                    <input type="date" id="dt-tu-ngay" name="tu_ngay" value="{{ tu_ngay }}" class="form-control">
+                </div>
+                <div class="stats-filter-item">
+                    <label for="dt-den-ngay">Đến ngày</label>
+                    <input type="date" id="dt-den-ngay" name="den_ngay" value="{{ den_ngay }}" class="form-control">
+                </div>
+                <div class="stats-filter-item">
+                    <label for="dt-ky">Nhóm theo</label>
+                    <select id="dt-ky" name="ky" class="form-control">
+                        <option value="ngay" {% if ky == 'ngay' %}selected{% endif %}>Theo ngày</option>
+                        <option value="thang" {% if ky == 'thang' %}selected{% endif %}>Theo tháng</option>
+                        <option value="nam" {% if ky == 'nam' %}selected{% endif %}>Theo năm</option>
+                    </select>
+                </div>
+                <div class="stats-filter-actions">
+                    <button type="submit" class="btn btn-primary">Xem báo cáo</button>
+                    {% if tu_ngay or den_ngay or ky != 'thang' %}
+                    <a href="{{ url_for('.index', loai='doanh-thu') }}" class="btn btn-danger">Xóa lọc</a>
+                    {% endif %}
+                </div>
+            </form>
+
+            <div class="stats-kpi-grid">
+                <div class="stats-kpi">
+                    <div class="stats-kpi-label">Tổng doanh thu</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_doanh_thu') or 0) }} VNĐ</div>
+                </div>
+                <div class="stats-kpi">
+                    <div class="stats-kpi-label">Tổng tiền công</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_tien_cong') or 0) }} VNĐ</div>
+                </div>
+                <div class="stats-kpi">
+                    <div class="stats-kpi-label">Tổng tiền linh kiện</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_tien_linh_kien') or 0) }} VNĐ</div>
+                </div>
+                <div class="stats-kpi kpi-warning">
+                    <div class="stats-kpi-label">Tổng thuế VAT</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_vat') or 0) }} VNĐ</div>
+                </div>
+            </div>
+
+            <!-- Biểu đồ cột doanh thu -->
+            <div class="stats-chart-card">
+                <div class="stats-chart-title">
+                    Biểu đồ doanh thu theo {{ 'ngày' if ky == 'ngay' else ('năm' if ky == 'nam' else 'tháng') }}
+                </div>
+                {% if dt_rows %}
+                <div class="stats-chart-box">
+                    <canvas id="chartDoanhThu"></canvas>
+                </div>
+                {% else %}
+                <div class="stats-chart-empty">
+                    Chưa có dữ liệu hóa đơn thanh toán để vẽ biểu đồ doanh thu.
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover stats-table" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 6%;">STT</th>
+                            <th>Thời gian</th>
+                            <th class="text-center">Số hóa đơn</th>
+                            <th class="text-right">Tiền công</th>
+                            <th class="text-right">Tiền linh kiện</th>
+                            <th class="text-right">Thuế VAT</th>
+                            <th class="text-right">Tổng doanh thu</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if dt_rows %}
+                        {% for r in dt_rows %}
+                        <tr>
+                            <td class="text-center">{{ loop.index }}</td>
+                            <td><strong>{{ r.label }}</strong></td>
+                            <td class="text-center">{{ r.so_hoa_don }}</td>
+                            <td class="text-right">{{ "{:,.0f}".format(r.tien_cong or 0) }} VNĐ</td>
+                            <td class="text-right">{{ "{:,.0f}".format(r.tien_linh_kien or 0) }} VNĐ</td>
+                            <td class="text-right">{{ "{:,.0f}".format(r.thue_vat or 0) }} VNĐ</td>
+                            <td class="text-right"><strong>{{ "{:,.0f}".format(r.tong_tien or 0) }} VNĐ</strong></td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="7" class="stats-empty">Chưa có dữ liệu hóa đơn thanh toán để thống kê doanh thu.</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% elif loai == 'tiep-nhan' %}
+    <!-- ==================== 2. TỶ LỆ CÁC LOẠI XE & DS PHIẾU TIẾP NHẬN ==================== -->
+    {% set tn_tong = tn_tong | default({}, true) %}
+    {% set ds_phieu_tiep_nhan = ds_phieu_tiep_nhan | default([], true) %}
+    {% set phan_trang = phan_trang | default({}, true) %}
+    {% set page = phan_trang.get('page') or 1 %}
+    {% set page_size = phan_trang.get('page_size') or 6 %}
+    {% set total_items = phan_trang.get('total_items', ds_phieu_tiep_nhan | length) %}
+    {% set total_pages = phan_trang.get('total_pages') or 1 %}
+    {% set so_o_to = tn_tong.get('so_o_to') or 0 %}
+    {% set so_xe_may = tn_tong.get('so_xe_may') or 0 %}
+    {% set tong_xe = so_o_to + so_xe_may %}
+
+    <div class="stats-card">
+        <div class="stats-card-header">Tỷ lệ các loại xe (Ô tô / Xe máy) và danh sách phiếu tiếp nhận</div>
+        <div class="stats-card-body">
+            <form method="get" action="{{ url_for('.index') }}" class="stats-filter">
+                <input type="hidden" name="loai" value="tiep-nhan">
+                <div class="stats-filter-item">
+                    <label for="tn-tu-ngay">Từ ngày</label>
+                    <input type="date" id="tn-tu-ngay" name="tu_ngay" value="{{ tu_ngay }}" class="form-control">
+                </div>
+                <div class="stats-filter-item">
+                    <label for="tn-den-ngay">Đến ngày</label>
+                    <input type="date" id="tn-den-ngay" name="den_ngay" value="{{ den_ngay }}" class="form-control">
+                </div>
+                <div class="stats-filter-actions">
+                    <button type="submit" class="btn btn-primary">Xem báo cáo</button>
+                    {% if tu_ngay or den_ngay %}
+                    <a href="{{ url_for('.index', loai='tiep-nhan') }}" class="btn btn-danger">Xóa lọc</a>
+                    {% endif %}
+                </div>
+            </form>
+
+            <div class="stats-chart-card">
+                <div class="stats-chart-title">Biểu đồ tròn tỷ lệ các loại xe</div>
+                {% if tong_xe > 0 %}
+                <div class="stats-pie-box">
+                    <canvas id="chartLoaiXe"></canvas>
+                </div>
+                <div class="stats-chart-note">
+                    Tổng: <strong>{{ tong_xe }}</strong> xe &nbsp;|&nbsp;
+                    Ô tô: <strong>{{ so_o_to }}</strong> xe ({{ "{:.1f}".format((so_o_to / tong_xe) * 100) }}%) &nbsp;|&nbsp;
+                    Xe máy: <strong>{{ so_xe_may }}</strong> xe ({{ "{:.1f}".format((so_xe_may / tong_xe) * 100) }}%)
+                </div>
+                {% else %}
+                <div class="stats-chart-empty">
+                    Chưa có dữ liệu xe tiếp nhận để vẽ biểu đồ tỷ lệ.
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="stats-section-title">Danh sách phiếu tiếp nhận ({{ total_items }})</div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover stats-table" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 6%;">STT</th>
+                            <th style="width: 16%;">Ngày tiếp nhận</th>
+                            <th style="width: 14%;">Biển số xe</th>
+                            <th style="width: 12%;">Loại xe</th>
+                            <th>Khách hàng</th>
+                            <th>Lỗi mô tả</th>
+                            <th class="text-center" style="width: 14%;">Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if ds_phieu_tiep_nhan %}
+                        {% for p in ds_phieu_tiep_nhan %}
+                        <tr>
+                            <td class="text-center">{{ (page - 1) * page_size + loop.index }}</td>
+                            <td>{{ p.ngay_nhan }}</td>
+                            <td><strong>{{ p.bien_so }}</strong></td>
+                            <td>{{ p.loai_xe }}</td>
+                            <td>{{ p.khach_hang }}</td>
+                            <td>{{ p.loi_mo_ta or '—' }}</td>
+                            <td class="text-center">
+                                {% if p.trang_thai == 'Phiếu chờ' %}
+                                <span class="stats-status-badge stats-badge-warning">Phiếu chờ</span>
+                                {% elif p.trang_thai == 'Đang xử lý' %}
+                                <span class="stats-status-badge stats-badge-primary">Đang xử lý</span>
+                                {% elif p.trang_thai == 'Hoàn thành' %}
+                                <span class="stats-status-badge stats-badge-success">Hoàn thành</span>
+                                {% else %}
+                                <span class="stats-status-badge stats-badge-secondary">{{ p.trang_thai }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="7" class="stats-empty">Chưa có dữ liệu phiếu tiếp nhận trong khoảng thời gian đã chọn.</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if total_pages > 1 %}
+            <div class="stats-pagination-wrap">
+                <div class="stats-pagination-info">
+                    Trang <strong>{{ page }}</strong> / <strong>{{ total_pages }}</strong>
+                    (hiển thị {{ ds_phieu_tiep_nhan | length }} / {{ total_items }} phiếu)
+                </div>
+                <nav class="stats-pagination" aria-label="Phân trang phiếu tiếp nhận">
+                    {% if page > 1 %}
+                    <a href="{{ url_for('.index', loai='tiep-nhan', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, page=page - 1) }}"
+                       class="stats-page-link">&laquo; Trước</a>
+                    {% else %}
+                    <span class="stats-page-link disabled">&laquo; Trước</span>
+                    {% endif %}
+
+                    {% for i in range(1, total_pages + 1) %}
+                        {% if i == 1 or i == total_pages or (i >= page - 2 and i <= page + 2) %}
+                        <a href="{{ url_for('.index', loai='tiep-nhan', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, page=i) }}"
+                           class="stats-page-link {% if i == page %}active{% endif %}">{{ i }}</a>
+                        {% elif i == page - 3 or i == page + 3 %}
+                        <span class="stats-page-ellipsis">...</span>
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if page < total_pages %}
+                    <a href="{{ url_for('.index', loai='tiep-nhan', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, page=page + 1) }}"
+                       class="stats-page-link">Sau &raquo;</a>
+                    {% else %}
+                    <span class="stats-page-link disabled">Sau &raquo;</span>
+                    {% endif %}
+                </nav>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% else %}
+    <!-- ==================== 3. LỖI THƯỜNG GẶP (BIỂU ĐỒ TRÒN) ==================== -->
+    {% set loi_rows = loi_rows | default([], true) %}
+
+    <div class="stats-card">
+        <div class="stats-card-header">Biểu đồ lỗi thường gặp (hạng mục sửa chữa)</div>
+        <div class="stats-card-body">
+            <form method="get" action="{{ url_for('.index') }}" class="stats-filter">
+                <input type="hidden" name="loai" value="loi-thuong-gap">
+                <div class="stats-filter-item">
+                    <label for="vt-tu-ngay">Từ ngày</label>
+                    <input type="date" id="vt-tu-ngay" name="tu_ngay" value="{{ tu_ngay }}" class="form-control">
+                </div>
+                <div class="stats-filter-item">
+                    <label for="vt-den-ngay">Đến ngày</label>
+                    <input type="date" id="vt-den-ngay" name="den_ngay" value="{{ den_ngay }}" class="form-control">
+                </div>
+                <div class="stats-filter-item">
+                    <label for="vt-loai-xe">Loại xe</label>
+                    <select id="vt-loai-xe" name="loai_xe" class="form-control">
+                        <option value="" {% if not loai_xe %}selected{% endif %}>Tất cả loại xe</option>
+                        <option value="Xe máy" {% if loai_xe == 'Xe máy' %}selected{% endif %}>Xe máy</option>
+                        <option value="Ô tô" {% if loai_xe == 'Ô tô' %}selected{% endif %}>Ô tô</option>
+                    </select>
+                </div>
+                <div class="stats-filter-actions">
+                    <button type="submit" class="btn btn-primary">Xem báo cáo</button>
+                    {% if tu_ngay or den_ngay or loai_xe %}
+                    <a href="{{ url_for('.index', loai='loi-thuong-gap') }}" class="btn btn-danger">Xóa lọc</a>
+                    {% endif %}
+                </div>
+            </form>
+
+            <div class="stats-chart-card" style="margin-bottom: 0;">
+                <div class="stats-chart-title">Biểu đồ tròn các lỗi / hạng mục thường gặp</div>
+                {% if loi_rows %}
+                <div class="stats-pie-box">
+                    <canvas id="chartLoiThuongGap"></canvas>
+                </div>
+                {% else %}
+                <div class="stats-chart-empty">
+                    Chưa có dữ liệu lỗi thường gặp (tần suất hạng mục sửa chữa) để vẽ biểu đồ.
+                </div>
+                {% endif %}
+                <div class="stats-chart-note">
+                    Thống kê theo tần suất các hạng mục sửa chữa trong phiếu sửa chữa (chuẩn hóa, tránh rời rạc từ mô tả tự do).
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    (function () {
+        if (typeof Chart === 'undefined') return;
+
+        {% if loai == 'doanh-thu' %}
+        const dtRows = {{ dt_rows | default([], true) | tojson }};
+        const dtCanvas = document.getElementById('chartDoanhThu');
+        if (dtCanvas && dtRows.length > 0) {
+            new Chart(dtCanvas, {
+                type: 'bar',
+                data: {
+                    labels: dtRows.map(r => r.label),
+                    datasets: [
+                        {
+                            label: 'Tiền công',
+                            data: dtRows.map(r => r.tien_cong || 0),
+                            backgroundColor: '#45688e',
+                            borderRadius: 4
+                        },
+                        {
+                            label: 'Tiền linh kiện',
+                            data: dtRows.map(r => r.tien_linh_kien || 0),
+                            backgroundColor: '#93b0d0',
+                            borderRadius: 4
+                        },
+                        {
+                            label: 'Thuế VAT',
+                            data: dtRows.map(r => r.thue_vat || 0),
+                            backgroundColor: '#f0ad4e',
+                            borderRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { stacked: true },
+                        y: {
+                            stacked: true,
+                            beginAtZero: true,
+                            ticks: {
+                                callback: v => Number(v).toLocaleString('vi-VN')
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => `${ctx.dataset.label}: ${Number(ctx.raw || 0).toLocaleString('vi-VN')} VNĐ`,
+                                footer: items => {
+                                    const sum = items.reduce((a, b) => a + (b.raw || 0), 0);
+                                    return `Tổng: ${Number(sum).toLocaleString('vi-VN')} VNĐ`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        {% elif loai == 'tiep-nhan' %}
+        const soOTo = {{ so_o_to | tojson }};
+        const soXeMay = {{ so_xe_may | tojson }};
+        const loaiXeCanvas = document.getElementById('chartLoaiXe');
+        if (loaiXeCanvas && (soOTo + soXeMay) > 0) {
+            new Chart(loaiXeCanvas, {
+                type: 'pie',
+                data: {
+                    labels: ['Ô tô', 'Xe máy'],
+                    datasets: [{
+                        data: [soOTo, soXeMay],
+                        backgroundColor: ['#45688e', '#93b0d0'],
+                        borderColor: '#ffffff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 14, padding: 14 }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => {
+                                    const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                    const val = ctx.raw || 0;
+                                    const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                                    return `${ctx.label}: ${val} xe (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        {% else %}
+        const loiRows = {{ loi_rows | default([], true) | tojson }};
+        const loiCanvas = document.getElementById('chartLoiThuongGap');
+        if (loiCanvas && loiRows.length > 0) {
+            const palette = [
+                '#45688e', '#93b0d0', '#f0ad4e', '#28a745', '#e06c75',
+                '#17a2b8', '#6f42c1', '#fd7e14', '#20c997', '#6c757d'
+            ];
+            new Chart(loiCanvas, {
+                type: 'pie',
+                data: {
+                    labels: loiRows.map(r => r.ten),
+                    datasets: [{
+                        data: loiRows.map(r => r.so_luot || 0),
+                        backgroundColor: loiRows.map((_, i) => palette[i % palette.length]),
+                        borderColor: '#ffffff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 14, padding: 14 }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => {
+                                    const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                    const val = ctx.raw || 0;
+                                    const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                                    return `${ctx.label}: ${val} lượt (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        {% endif %}
+    })();
+</script>
 {% endblock %}
