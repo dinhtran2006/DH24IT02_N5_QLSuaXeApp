@@ -47,13 +47,25 @@
             <div class="card-header text-white d-flex justify-content-between align-items-center gap-2 py-2"
                  style="background-color: #93b0d0;">
                 <span class="fw-bold text-uppercase text-nowrap">Hạng mục sửa chữa</span>
-                <!-- Nút tìm kiếm ở đây-->
-                <form method="get" action="/" class="d-flex" style="max-width: 230px;">
-                    <input type="text"
-                           name="kw_hm"
-                           value="{{ request.args.get('kw_hm', '') }}"
-                           class="form-control form-control-sm"
-                           placeholder="Tìm hạng mục...">
+                <!-- Nút tìm kiếm -->
+                <form method="get" action="/" style="max-width: 250px; width: 100%;">
+                    {% if request.args.get('kw_lk') %}
+                    <input type="hidden" name="kw_lk" value="{{ request.args.get('kw_lk', '') }}">
+                    {% endif %}
+                    <div class="input-group input-group-sm">
+                        <input type="text"
+                               name="kw_hm"
+                               value="{{ request.args.get('kw_hm', '') }}"
+                               class="form-control"
+                               placeholder="Tìm hạng mục...">
+                        <button type="submit"
+                                class="btn text-white"
+                                style="background-color: #45688e; border-color: #45688e;"
+                                title="Tìm kiếm"
+                                aria-label="Tìm kiếm hạng mục">
+                            <i class="bi bi-search"></i>
+                        </button>
+                    </div>
                 </form>
             </div>
             <div class="card-body p-0" style="max-height: 255px; overflow-y: auto;">
@@ -66,6 +78,7 @@
                     </tr>
                     </thead>
                     <tbody>
+                    {% if hangMucs %}
                     {% for hm in hangMucs %}
                     <tr>
                         <td>{{ loop.index }}</td>
@@ -73,6 +86,18 @@
                         <td class="text-end fw-semibold">{{ hm.tienCong }} VND</td>
                     </tr>
                     {% endfor %}
+                    {% else %}
+                    <tr>
+                        <td colspan="3" class="text-center text-muted py-4">
+                            <i class="bi bi-inbox fs-3 d-block mb-1"></i>
+                            {% if request.args.get('kw_hm', '').strip() %}
+                            Không tìm thấy hạng mục sửa chữa nào phù hợp.
+                            {% else %}
+                            Hiện chưa có hạng mục sửa chữa nào.
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
                     </tbody>
                 </table>
             </div>
@@ -85,13 +110,25 @@
             <div class="card-header text-white d-flex justify-content-between align-items-center gap-2 py-2"
                  style="background-color: #93b0d0;">
                 <span class="fw-bold text-uppercase text-nowrap">Linh kiện thay thế</span>
-                <!-- Nút tìm kiếm ở đây-->
-                <form method="get" action="/" class="d-flex" style="max-width: 230px;">
-                    <input type="text"
-                           name="kw_lk"
-                           value="{{ request.args.get('kw_lk', '') }}"
-                           class="form-control form-control-sm"
-                           placeholder="Tìm linh kiện...">
+                <!-- Nút tìm kiếm -->
+                <form method="get" action="/" style="max-width: 250px; width: 100%;">
+                    {% if request.args.get('kw_hm') %}
+                    <input type="hidden" name="kw_hm" value="{{ request.args.get('kw_hm', '') }}">
+                    {% endif %}
+                    <div class="input-group input-group-sm">
+                        <input type="text"
+                               name="kw_lk"
+                               value="{{ request.args.get('kw_lk', '') }}"
+                               class="form-control"
+                               placeholder="Tìm linh kiện...">
+                        <button type="submit"
+                                class="btn text-white"
+                                style="background-color: #45688e; border-color: #45688e;"
+                                title="Tìm kiếm"
+                                aria-label="Tìm kiếm linh kiện">
+                            <i class="bi bi-search"></i>
+                        </button>
+                    </div>
                 </form>
             </div>
             <div class="card-body p-0" style="max-height: 255px; overflow-y: auto;">
@@ -104,6 +141,7 @@
                     </tr>
                     </thead>
                     <tbody>
+                    {% if linhKiens %}
                     {% for lk in linhKiens %}
                     <tr>
                         <td>{{ loop.index }}</td>
@@ -111,6 +149,18 @@
                         <td class="text-end fw-semibold">{{ lk.giaNiemYet }} VND</td>
                     </tr>
                     {% endfor %}
+                    {% else %}
+                    <tr>
+                        <td colspan="3" class="text-center text-muted py-4">
+                            <i class="bi bi-inbox fs-3 d-block mb-1"></i>
+                            {% if request.args.get('kw_lk', '').strip() %}
+                            Không tìm thấy linh kiện thay thế nào phù hợp.
+                            {% else %}
+                            Hiện chưa có linh kiện thay thế nào.
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
                     </tbody>
                 </table>
             </div>

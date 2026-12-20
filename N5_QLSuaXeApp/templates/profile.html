@@ -76,26 +76,32 @@
             </div>
         </div>
 
-        <!-- 3 Button -->
-        <div class="d-flex flex-wrap justify-content-center gap-2 w-100 mt-auto pt-2" style="max-width: 560px;">
-            <a href="{{ back_url }}" class="btn btn-back-home flex-fill py-2">
-                Trở về trang chủ
+        <!-- 4 Button -->
+        <div class="w-100 mt-auto pt-2" style="max-width: 560px;">
+            <div class="d-flex flex-wrap justify-content-center gap-2 mb-2">
+                <a href="{{ back_url }}" class="btn btn-back-home flex-fill py-2">
+                    Trở về trang chủ
+                </a>
+
+                <button type="button"
+                        class="btn flex-fill py-2 fw-semibold text-white"
+                        style="background-color: #45688e; border: 1.5px solid #355376;"
+                        data-bs-toggle="modal"
+                        data-bs-target="#changePasswordModal">
+                    Đổi mật khẩu
+                </button>
+
+                <button type="button"
+                        class="btn btn-edit-profile flex-fill py-2"
+                        data-bs-toggle="modal"
+                        data-bs-target="#editProfileModal">
+                    Chỉnh sửa thông tin
+                </button>
+            </div>
+
+            <a href="/logout" class="btn btn-danger fw-semibold w-100 py-2">
+                Đăng xuất
             </a>
-
-            <button type="button"
-                    class="btn flex-fill py-2 fw-semibold text-white"
-                    style="background-color: #45688e; border: 1.5px solid #355376;"
-                    data-bs-toggle="modal"
-                    data-bs-target="#changePasswordModal">
-                Đổi mật khẩu
-            </button>
-
-            <button type="button"
-                    class="btn btn-edit-profile flex-fill py-2"
-                    data-bs-toggle="modal"
-                    data-bs-target="#editProfileModal">
-                Chỉnh sửa thông tin
-            </button>
         </div>
     </div>
 

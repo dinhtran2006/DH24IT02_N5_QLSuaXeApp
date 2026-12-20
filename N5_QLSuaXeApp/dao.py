@@ -64,6 +64,12 @@ def update_password(taiKhoan, new_password):
 
     db.session.commit()
 
+def is_valid_username(username):
+    if not username:
+        return False
+
+    return not any(c.isspace() for c in username)
+
 def add_taiKhoan(hoTenND, soDT, username, password, avatar):
     nd = NguoiDung(hoTenND=hoTenND.strip(), soDT=soDT.strip())
 

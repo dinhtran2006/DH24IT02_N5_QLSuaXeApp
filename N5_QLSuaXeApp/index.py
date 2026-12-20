@@ -128,9 +128,17 @@ def register_process():
     hoTenND = request.form.get('hoTenND').strip()
     soDT = request.form.get('soDT', '').strip()
 
-    if not password or not confirm_password or password != confirm_password:
+    if hoTenND is None or not hoTenND.strip():
+        flash("Vui lòng nhập họ tên người dùng!", 'danger')
+    elif username is None or not username.strip():
+        flash("Vui lòng nhập username!", 'danger')
+    elif password is None or not password.strip():
+        flash("Vui lòng nhập password!", 'danger')
+    elif not dao.is_valid_username(username):
+        flash("Vui lòng không nhập khoảng trắng trong username!", 'danger')
+    elif not password or not confirm_password or password != confirm_password:
         flash("Mật khẩu không hợp lệ!", 'danger')
-    elif not soDT.isdigit() or len(soDT) != 10:
+    elif not dao.is_valid_so_dt(soDT):
         flash("Số điện thoại không hợp lệ! Vui lòng nhập số điện thoại là chữ số và tối đa có 10 số!", 'danger')
     elif dao.check_existing_soDT(soDT):
         flash("Số điện thoại này đã đăng ký tài khoản!", 'danger')

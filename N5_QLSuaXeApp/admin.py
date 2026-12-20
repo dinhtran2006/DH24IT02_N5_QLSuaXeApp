@@ -6,7 +6,7 @@ from flask_admin import BaseView, expose
 from flask import redirect, request
 from flask_admin.contrib.sqla.filters import BaseSQLAFilter
 
-from N5_QLSuaXeApp import app, db
+from N5_QLSuaXeApp import app, db, dao
 
 from flask_admin import Admin, AdminIndexView
 
@@ -99,6 +99,10 @@ class HangMucView(BaseAdminView):
     }
 
     def on_model_change(self, form, model, is_created):
+        tenHM = form.tenHM.data
+        if tenHM is None or not tenHM.strip():
+            raise ValidationError('Vui lòng nhập tên hạng mục!')
+
         tienCong = form.tienCong.data
         if tienCong is None or tienCong < 0:
             raise ValidationError('Giá trị cho tiền công không hợp lệ!')
@@ -109,6 +113,7 @@ class LinhKienView(BaseAdminView):
     column_sortable_list = ['id', 'tenLK', 'giaNiemYet', 'soLuongTonKho', 'trangThai']
     column_searchable_list = ['tenLK']
     column_filters = ['tenLK', 'giaNiemYet']
+    can_delete = False
 
     form_overrides = {
         'giaNiemYet': FloatField
@@ -130,10 +135,12 @@ class LinhKienView(BaseAdminView):
         ]
     }
 
-    can_delete = False
-
     # Xử lý trạng thái hợp lý khi thêm linh kiện
     def on_model_change(self, form, model, is_created):
+        tenLK = form.tenLK.data
+        if tenLK is None or not tenLK.strip():
+            raise ValidationError('Vui lòng nhập tên linh kiện!')
+
         giaNiemYet = form.giaNiemYet.data
         if giaNiemYet is None or giaNiemYet < 0:
             raise ValidationError('Giá trị cho đơn giá không hợp lệ!')
@@ -212,6 +219,7 @@ class LogoutView(AuthenticatedBaseView):
 class TaiKhoanView(BaseAdminView):
     column_list = ['id', 'nguoiDung.hoTenND', 'nguoiDung.soDT', 'username', 'role', 'trangThai']
     column_searchable_list = ['username']
+    can_delete = False
 
     #Sử dụng filter đã được ghi đè
     column_filters = [
@@ -243,8 +251,6 @@ class TaiKhoanView(BaseAdminView):
         'role': 'Vai trò',
         'trangThai': 'Trạng thái'
     }
-
-    can_delete = False
 
     # page_size = 2
 
@@ -297,38 +303,72 @@ class TaiKhoanView(BaseAdminView):
 
     # 4. Tự động băm mật khẩu trước khi lưu và gán loaiND khi edit/tạo (model ở đây là TaiKhoan)
     def on_model_change(self, form, model, is_created):
-        soDT = form.soDT.data.strip()
+        hoTenND = (form.hoTenND.data or '').strip()
+        soDT = (form.soDT.data or '').strip()
 
-        if not soDT.isdigit() or len(soDT) != 10:
-            raise ValidationError('Số điện thoại không hợp lệ! Vui lòng nhập số điện thoại là chữ số và tối đa có 10 số!')
+        if not hoTenND:
+            raise ValidationError('Vui lòng nhập họ và tên!')
+
+        if not dao.is_valid_so_dt(soDT):
+            raise ValidationError(
+                'Số điện thoại không hợp lệ! Vui lòng nhập số điện thoại là chữ số và gồm đúng 10 số (bắt đầu bằng số 0)!'
+            )
 
         # Thêm no_autoflush để tránh SQLAlchemy tự INSERT TaiKhoan khi chưa có nguoiDung_id
         with db.session.no_autoflush:
-            # Kiểm tra xem SĐT đã tồn tại ở người dùng khác chưa
+            # Tìm theo SĐT trên toàn bộ bảng nguoi_dung (không lọc riêng 'Khách hàng')
             query = NguoiDung.query.filter(NguoiDung.soDT == soDT)
             if not is_created and model.nguoiDung:
                 # Nếu đang Edit thì loại trừ chính bản thân người dùng hiện tại ra
                 query = query.filter(NguoiDung.id != model.nguoiDung.id)
-            if query.first():
-                raise ValidationError('Số điện thoại này đã tồn tại trong hệ thống!')
 
-        #Tạo tài khoản mới
+            nd_hien_tai = query.first()
+
+            if is_created:
+                if nd_hien_tai:
+                    # 1. Không phải nhân viên (Khách hàng, Admin, ...) -> không cấp
+                    if nd_hien_tai.loaiND != 'Nhân viên':
+                        raise ValidationError(
+                            f"Số điện thoại này đang thuộc {nd_hien_tai.loaiND} '{nd_hien_tai.hoTenND}', không thể cấp tài khoản nhân viên!"
+                        )
+                    # 2. Là nhân viên nhưng đã có tài khoản -> không cấp trùng
+                    if nd_hien_tai.taiKhoan is not None:
+                        raise ValidationError(
+                            f"Nhân viên '{nd_hien_tai.hoTenND}' đã được cấp tài khoản (@{nd_hien_tai.taiKhoan.username}) trong hệ thống!"
+                        )
+                    # 3. Là nhân viên và chưa có tài khoản -> gắn trực tiếp vào bản ghi cũ (không tạo NguoiDung mới)
+                    model.nguoiDung = nd_hien_tai
+                else:
+                    # SĐT chưa có trong hệ thống -> tạo mới NguoiDung nhân viên rồi cấp tài khoản
+                    nd = NguoiDung(hoTenND=hoTenND, soDT=soDT, loaiND='Nhân viên')
+                    db.session.add(nd)
+                    model.nguoiDung = nd
+            else:
+                # Khi đang Sửa: chặn trùng SĐT với bất kỳ người dùng nào khác
+                if nd_hien_tai:
+                    raise ValidationError('Số điện thoại này đã thuộc về một người dùng khác trong hệ thống!')
+                if model.nguoiDung:
+                    model.nguoiDung.hoTenND = hoTenND
+                    model.nguoiDung.soDT = soDT
+
         if is_created:
-            nd = NguoiDung(hoTenND=form.hoTenND.data.strip(), soDT=form.soDT.data.strip(), loaiND='Nhân viên')
-            db.session.add(nd)
-            model.nguoiDung = nd
+            username = form.username.data
+            if username is None or not username.strip():
+                raise ValidationError('Vui lòng nhập username!')
+            username = username.strip()
+            if not dao.is_valid_username(username):
+                raise ValidationError('Username không được chứa khoảng trắng!')
+            model.username = username
 
-        #Edit dữ liệu mới
-        elif model.nguoiDung:
-            model.nguoiDung.hoTenND = form.hoTenND.data.strip()
-            model.nguoiDung.soDT = form.soDT.data.strip()
+        password = form.password.data
+        if password is None or not password.strip():
+            raise ValidationError('Vui lòng nhập password!')
 
-        #Băm mật khẩu
-        if form.password.data:
-            raw_pwd = form.password.data.strip()
-            #!= 32 tránh bấm lưu mật khẩu cũ
-            if is_created or len(raw_pwd) != 32:
-                model.password = hashlib.md5(raw_pwd.encode('utf-8')).hexdigest()
+
+        raw_pwd = password.strip()
+        #!= 32 tránh bấm lưu mật khẩu cũ
+        if is_created or len(raw_pwd) != 32:
+            model.password = hashlib.md5(raw_pwd.encode('utf-8')).hexdigest()
 
         #Supder ở đây để kéo theo lớp cha (TaiKhoanView -> BaseAdminView -> ModelView)
         #Dùng cho sau này có mở rộng lớp cha thì ở đây vẫn kéo theo được

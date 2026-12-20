@@ -9,7 +9,7 @@ import cloudinary
 app = Flask(__name__)
 
 app.secret_key = 'CHENSDDSHIYGY@YUSDIUHHOUIO*&**^^*&&%&^JSDDSHISDYGSDGYUSDYGUHAO'
-app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://root:123@localhost:3306/qlsuaxeapp?charset=utf8mb4"
+app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://root:trancongdinh1@localhost:3306/qlsuaxeapp?charset=utf8mb4"
 # Thông báo khi có sự cập nhật CSDL
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = True
 app.config["PAGE_SIZE"] = 6
