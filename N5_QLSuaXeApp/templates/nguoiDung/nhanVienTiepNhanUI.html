@@ -11,14 +11,21 @@
 <div class="mb-4 py-3 px-4 rounded-3 shadow-sm"
      style="background: linear-gradient(135deg, #f4f8fc 0%, #e9f0f8 100%); border: 1px solid #d0dfef;">
     <div class="row align-items-center g-3">
+        <!-- Cột trái: Hạn mức + Badge Còn nhận nằm ngay trên 2 / 2 xe -->
         <div class="col-12 col-lg-4">
-            <div class="d-flex justify-content-between align-items-center mb-1">
+            <div class="d-flex justify-content-between align-items-end mb-1">
                 <span class="fw-bold text-uppercase small" style="color: #45688e;">
                     <i class="bi bi-speedometer2 me-1"></i>Hạn mức tiếp nhận hôm nay
                 </span>
-                <span class="fw-bold {% if thong_ke.nhan_du_so_xe_trong_ngay %}text-warning{% else %}text-dark{% endif %}">
-                    {{ thong_ke.so_xe_hop_le }} / {{ thong_ke.so_xe_toi_da }} xe
-                </span>
+                <div class="d-flex flex-column align-items-end">
+                    <span class="badge rounded-pill px-2 py-1 mb-1 fw-semibold bg-white border"
+                          style="color: {% if thong_ke.nhan_du_so_xe_trong_ngay %}#b45309{% else %}#45688e{% endif %}; font-size: 0.78rem;">
+                        Còn nhận: {{ thong_ke.so_xe_con_lai }} xe
+                    </span>
+                    <span class="fw-bold {% if thong_ke.nhan_du_so_xe_trong_ngay %}text-warning{% else %}text-dark{% endif %}">
+                        {{ thong_ke.so_xe_hop_le }} / {{ thong_ke.so_xe_toi_da }} xe
+                    </span>
+                </div>
             </div>
             {% set ti_le = ((thong_ke.so_xe_hop_le / thong_ke.so_xe_toi_da) * 100) if thong_ke.so_xe_toi_da > 0 else 100 %}
             <div class="progress bg-white border" style="height: 10px;">
@@ -32,25 +39,36 @@
             </div>
         </div>
 
-        <div class="col-12 col-lg-5">
-            <div class="d-flex flex-wrap justify-content-lg-center align-items-center gap-2">
-                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-white border"
-                      style="color: {% if thong_ke.nhan_du_so_xe_trong_ngay %}#b45309{% else %}#45688e{% endif %}; font-size: 0.85rem;">
-                    Còn nhận: {{ thong_ke.so_xe_con_lai }} xe
+        <!-- Cột giữa: Tiêu đề PHIẾU HÔM NAY căn giữa phía trên lưới 2x2 -->
+        <div class="col-12 col-lg-5 px-lg-3">
+            <div class="text-center mb-2">
+                <span class="fw-bold text-uppercase small" style="color: #45688e;">
+                    <i class="bi bi-calendar-check me-1"></i>Phiếu hôm nay
                 </span>
-                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-warning text-dark" style="font-size: 0.85rem;">
-                    Phiếu chờ: {{ thong_ke.so_phieu_cho }}
-                </span>
-                <span class="badge rounded-pill px-3 py-2 fw-semibold text-white"
-                      style="background-color: #45688e; font-size: 0.85rem;">
-                    Đang xử lý: {{ thong_ke.so_phieu_dang_xu_ly }}
-                </span>
-                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-success text-white" style="font-size: 0.85rem;">
-                    Hoàn thành: {{ thong_ke.so_phieu_hoan_thanh }}
-                </span>
-                <span class="badge rounded-pill px-3 py-2 fw-semibold bg-secondary text-white" style="font-size: 0.85rem;">
-                    Đã hủy: {{ thong_ke.so_phieu_da_huy }}
-                </span>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-6">
+                    <span class="badge rounded-pill w-100 py-2 fw-semibold bg-warning text-dark" style="font-size: 0.85rem;">
+                        Phiếu chờ: {{ thong_ke.so_phieu_cho }}
+                    </span>
+                </div>
+                <div class="col-6">
+                    <span class="badge rounded-pill w-100 py-2 fw-semibold text-white"
+                          style="background-color: #45688e; font-size: 0.85rem;">
+                        Đang xử lý: {{ thong_ke.so_phieu_dang_xu_ly }}
+                    </span>
+                </div>
+                <div class="col-6">
+<span class="badge rounded-pill w-100 py-2 fw-semibold bg-success text-white" style="font-size: 0.85rem;">
+                        Hoàn thành: {{ thong_ke.so_phieu_hoan_thanh }}
+                    </span>
+                </div>
+                <div class="col-6">
+                    <span class="badge rounded-pill w-100 py-2 fw-semibold bg-secondary text-white" style="font-size: 0.85rem;">
+                        Đã hủy: {{ thong_ke.so_phieu_da_huy }}
+                    </span>
+                </div>
             </div>
         </div>
 
@@ -337,7 +355,7 @@
                                            id="bienSo"
                                            name="bienSo"
                                            value="{{ form_data.get('bienSo', '') }}"
-                                           placeholder="VD: 59X1-123.45 hoặc 51A-123.45"
+                                           placeholder="VD: 59-X1 123.45 hoặc 51A-123.45"
                                            required>
                                     <!-- Tra cứu biển số thuần HTML (submit về /nhanVienTiepNhan/tra-cuu-xe) -->
                                     <button class="btn text-white fw-semibold"

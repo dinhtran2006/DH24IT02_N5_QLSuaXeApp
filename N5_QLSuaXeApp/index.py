@@ -236,9 +236,8 @@ def nhanVienTiepNhan_view():
 @app.route('/nhanVienTiepNhan/tra-cuu-xe', methods=['post'])
 @role_required(TaiKhoanRole.RECEPTIONIST)
 def tra_cuu_xe_tiep_nhan_process():
-    # B4.1 & B4.3: Tra cứu biển số xe trong CSDL bằng thuần Python/HTML và tự động điền vào form
+    # B4.1 & B4.3: Tra cứu biển số xe trong CSDL và chuẩn hóa theo loại xe đã chọn
     bienSoNhap = request.form.get('bienSo', '').strip()
-    bienSo = dao.normalize_bien_so(bienSoNhap)
     loaiXe = request.form.get('loaiXe', '').strip()
     hoTenKhachHang = request.form.get('hoTenND', '').strip()
     soDienThoai = request.form.get('soDT', '').strip()
@@ -246,7 +245,7 @@ def tra_cuu_xe_tiep_nhan_process():
     giuThongTinKhachHang = bool(request.form.get('giuThongTinKH'))
 
     formData = {
-        'bienSo': bienSo or bienSoNhap,
+        'bienSo': bienSoNhap.upper(),
         'loaiXe': loaiXe,
         'hoTenND': hoTenKhachHang,
         'soDT': soDienThoai,
@@ -256,8 +255,8 @@ def tra_cuu_xe_tiep_nhan_process():
     formErrors = {}
     lookupInfo = None
 
-    if bienSo:
-        xe = dao.get_xe_by_bien_so(bienSo)
+    if bienSoNhap:
+        xe = dao.get_xe_by_bien_so(bienSoNhap)
         if xe:
             # B4.1: Tự động điền tên khách hàng, số điện thoại và loại xe từ dữ liệu lịch sử
             formData['bienSo'] = xe.bienSo
@@ -281,8 +280,12 @@ def tra_cuu_xe_tiep_nhan_process():
                     'msg': f"Đã tìm thấy xe {xe.bienSo} trong lịch sử — tự động điền thông tin khách hàng và loại xe.",
                     'dang_sua_chua': False
                 }
-        elif not dao.is_valid_bien_so(bienSo):
-            formErrors['bienSo'] = 'Biển số xe sai định dạng! (VD: 59-X1 123.45 hoặc 51A-123.45)'
+        elif loaiXe in ('Xe máy', 'Ô tô'):
+            # Xe mới và đã chọn loại xe -> chuẩn hóa và kiểm tra định dạng theo đúng loại xe
+            bienSoChuan, loiBienSo = dao.chuan_hoa_va_kiem_tra_bien_so(bienSoNhap, loaiXe=loaiXe)
+            formData['bienSo'] = bienSoChuan
+            if loiBienSo:
+                formErrors['bienSo'] = loiBienSo
 
     session['ptn_form_data'] = formData
     session['ptn_form_errors'] = formErrors
@@ -304,7 +307,6 @@ def lap_phieu_tiep_nhan_process():
     hoTenKhachHang = request.form.get('hoTenND', '').strip()
     soDienThoai = request.form.get('soDT', '').strip()
     bienSoNhap = request.form.get('bienSo', '').strip()
-    bienSo = dao.normalize_bien_so(bienSoNhap)
     loaiXe = request.form.get('loaiXe', '').strip()
     loiMoTa = request.form.get('loiMoTa', '').strip()
     giuThongTinKhachHang = bool(request.form.get('giuThongTinKH'))
@@ -314,14 +316,17 @@ def lap_phieu_tiep_nhan_process():
     daThongBaoRieng = False
     sdtConflict = None
 
-    # B5.1: Kiểm tra trường bắt buộc và định dạng biển số / số điện thoại
-    if not bienSo:
-        formErrors['bienSo'] = 'Vui lòng nhập biển số xe!'
-    elif not dao.is_valid_bien_so(bienSo):
-        formErrors['bienSo'] = 'Biển số xe sai định dạng! (VD: 59-X1 123.45 hoặc 51A-123.45)'
-
+    # B5.1: Kiểm tra trường bắt buộc và định dạng biển số theo loại xe / số điện thoại
     if not loaiXe or loaiXe not in ('Xe máy', 'Ô tô'):
         formErrors['loaiXe'] = 'Vui lòng chọn loại xe (Ô tô / Xe máy)!'
+
+    bienSo = bienSoNhap.upper()
+    if not bienSoNhap:
+        formErrors['bienSo'] = 'Vui lòng nhập biển số xe!'
+    elif 'loaiXe' not in formErrors:
+        bienSo, loiBienSo = dao.chuan_hoa_va_kiem_tra_bien_so(bienSoNhap, loaiXe=loaiXe)
+        if loiBienSo:
+            formErrors['bienSo'] = loiBienSo
 
     if not hoTenKhachHang:
         formErrors['hoTenND'] = 'Vui lòng nhập tên khách hàng!'

@@ -81,32 +81,115 @@ def add_taiKhoan(hoTenND, soDT, username, password, avatar):
 
 
 
-# Định dạng biển số xe Việt Nam (Ô tô & Xe máy: VD 51A-123.45, 59-X1 123.45, 59X1-12345, 59-MĐ1 123.45, 29B1-1234)
-BIEN_SO_REGEX = re.compile(
-    r'^[1-9][0-9]-?(?:[A-Z]{1,2}[0-9]?|MĐ[0-9]?)[-\s]?(?:[0-9]{3}\.[0-9]{2}|[0-9]{4,5})$'
-)
-BIEN_SO_FORMAT_REGEX = re.compile(
-    r'^([1-9][0-9])-?([A-Z]{1,2}[0-9]?|MĐ[0-9]?)[-\s]?([0-9]{3}\.[0-9]{2}|[0-9]{4,5})$'
-)
+# Các ký tự bị cấm xuất hiện trong biển số xe Việt Nam
+KI_TU_BI_CAM = {'I', 'J', 'O', 'W', 'Q'}
+
+# Danh sách seri 2 chữ cái hợp lệ của ô tô chuyên dụng / liên doanh / rơ-moóc (4 hoặc 5 số)
+SERI_O_TO_CHUYEN_DUNG = {'LD', 'RM', 'KT', 'NN', 'CD', 'HC', 'DA', 'MK', 'TĐ'}
+
+# Riêng seri LA và SA của ô tô chỉ có biển 4 số
+SERI_O_TO_CHI_4_SO = {'LA', 'SA'}
 
 
-def normalize_bien_so(bienSo):
-    if not bienSo:
-        return ''
-    bienSoChuan = bienSo.strip().upper()
-    bienSoChuan = re.sub(r'\s*-\s*', '-', bienSoChuan)
-    bienSoChuan = re.sub(r'\s*\.\s*', '.', bienSoChuan)
-    bienSoChuan = re.sub(r'\s+', ' ', bienSoChuan)
+def chuan_hoa_va_kiem_tra_bien_so(bienSo, loaiXe=None):
+    # Kiểm tra và chuẩn hóa biển số dựa theo loại xe ('Xe máy' / 'Ô tô')
+    if not bienSo or not bienSo.strip():
+        return '', 'Vui lòng nhập biển số xe!'
 
-    match = BIEN_SO_FORMAT_REGEX.match(bienSoChuan)
-    if not match:
-        return bienSoChuan
+    bienSoGoc = bienSo.strip().upper()
 
-    maTinh, seri, soThuTu = match.groups()
-    soSach = soThuTu.replace('.', '')
-    # Biển 5 số tự chèn dấu chấm (12345 -> 123.45), biển 4 số giữ nguyên
-    soChuan = f"{soSach[:3]}.{soSach[3:]}" if len(soSach) == 5 else soSach
-    return f"{maTinh}{seri}-{soChuan}"
+    # Chỉ cho phép chữ cái A-Z, Đ, chữ số và các dấu phân cách '-', '.', khoảng trắng
+    if not re.match(r'^[0-9A-ZĐ\s\-\.]+$', bienSoGoc):
+        return bienSoGoc, 'Biển số xe chứa ký tự không hợp lệ!'
+
+    chuoiSach = re.sub(r'[\s\-\.]', '', bienSoGoc)
+
+    # 1. Kiểm tra ký tự bị cấm (I, J, O, W, Q)
+    for kyTu in chuoiSach:
+        if kyTu in KI_TU_BI_CAM:
+            return bienSoGoc, f"Biển số không hợp lệ vì chứa ký tự bị cấm ({kyTu})!"
+
+    # 2. Kiểm tra mã tỉnh (chỉ từ 11 đến 99, trừ 13)
+    if len(chuoiSach) < 4 or not chuoiSach[:2].isdigit():
+        return bienSoGoc, 'Biển số phải bắt đầu bằng mã tỉnh gồm 2 chữ số (11–99, trừ 13)!'
+
+    maTinh = chuoiSach[:2]
+    maTinhSo = int(maTinh)
+    if maTinhSo < 11 or maTinhSo > 99 or maTinhSo == 13:
+        return bienSoGoc, f"Mã tỉnh '{maTinh}' không hợp lệ (chỉ chấp nhận từ 11 đến 99, trừ 13)!"
+
+    # Nếu chưa chọn loại xe thì chưa định dạng vội để tránh nhầm giữa Ô tô và Xe máy
+    if loaiXe not in ('Xe máy', 'Ô tô'):
+        return bienSoGoc, 'Vui lòng chọn loại xe (Ô tô / Xe máy) để chuẩn hóa biển số!'
+
+    phanConLai = chuoiSach[2:]
+    matchPhan = re.match(r'^([A-ZĐ]+)([0-9]+)$', phanConLai)
+    if not matchPhan:
+        return bienSoGoc, 'Biển số xe sai định dạng!'
+
+    phanChu, phanSo = matchPhan.groups()
+
+    # ==================== NHÁNH Ô TÔ ====================
+    if loaiXe == 'Ô tô':
+        if len(phanChu) == 1 and phanChu != 'Đ':
+            if len(phanSo) == 4:
+                return f"{maTinh}{phanChu}-{phanSo}", None
+            if len(phanSo) == 5:
+                return f"{maTinh}{phanChu}-{phanSo[:3]}.{phanSo[3:]}", None
+            return bienSoGoc, 'Biển số ô tô không hợp lệ (chỉ chấp nhận 4 hoặc 5 chữ số sau seri)!'
+
+        if len(phanChu) == 2:
+            if phanChu in SERI_O_TO_CHI_4_SO:
+                if len(phanSo) == 4:
+                    return f"{maTinh}{phanChu}-{phanSo}", None
+                return bienSoGoc, f"Biển số ô tô seri {phanChu} chỉ có định dạng 4 số!"
+
+            if phanChu in SERI_O_TO_CHUYEN_DUNG:
+                if len(phanSo) == 4:
+                    return f"{maTinh}{phanChu}-{phanSo}", None
+                if len(phanSo) == 5:
+                    return f"{maTinh}{phanChu}-{phanSo[:3]}.{phanSo[3:]}", None
+                return bienSoGoc, f"Biển số ô tô seri {phanChu} chỉ chấp nhận 4 hoặc 5 chữ số!"
+
+            return bienSoGoc, f"Seri '{phanChu}' không có trong danh sách biển số ô tô chuyên dụng hợp lệ!"
+
+        return bienSoGoc, 'Biển số ô tô sai định dạng!'
+
+    # ==================== NHÁNH XE MÁY ====================
+    # Trường hợp đặc biệt xe máy điện MĐ1–MĐ9: chỉ có 5 số (VD: 51MĐ123456 -> 51-MĐ1 234.56)
+    if phanChu == 'MĐ':
+        if len(phanSo) == 6 and phanSo[0] in '123456789':
+            seriDien = f"MĐ{phanSo[0]}"
+            soThuTu = phanSo[1:]
+            return f"{maTinh}-{seriDien} {soThuTu[:3]}.{soThuTu[3:]}", None
+        return bienSoGoc, 'Biển số xe máy điện (MĐ1–MĐ9) phải có đúng 5 chữ số!'
+
+    # Xe máy 1 chữ cái + 1 chữ số seri + 4 hoặc 5 chữ số (VD: 51A12345 -> 51-A1 2345, 51A123456 -> 51-A1 234.56)
+    if len(phanChu) == 1 and phanChu != 'Đ':
+        if len(phanSo) == 5:
+            seriXeMay = f"{phanChu}{phanSo[0]}"
+            soThuTu = phanSo[1:]
+            return f"{maTinh}-{seriXeMay} {soThuTu}", None
+        if len(phanSo) == 6:
+            seriXeMay = f"{phanChu}{phanSo[0]}"
+            soThuTu = phanSo[1:]
+            return f"{maTinh}-{seriXeMay} {soThuTu[:3]}.{soThuTu[3:]}", None
+        return bienSoGoc, 'Biển số xe máy không hợp lệ (sau seri chữ-số phải có 4 hoặc 5 chữ số)!'
+
+    # Xe máy 2 chữ cái + 4 hoặc 5 chữ số (VD: 51AA1234 -> 51-AA 1234, 51AA12345 -> 51-AA 123.45)
+    if len(phanChu) == 2 and 'Đ' not in phanChu:
+        if len(phanSo) == 4:
+            return f"{maTinh}-{phanChu} {phanSo}", None
+        if len(phanSo) == 5:
+            return f"{maTinh}-{phanChu} {phanSo[:3]}.{phanSo[3:]}", None
+        return bienSoGoc, 'Biển số xe máy 2 chữ cái phải có 4 hoặc 5 chữ số!'
+
+    return bienSoGoc, 'Biển số xe máy sai định dạng!'
+
+
+def normalize_bien_so(bienSo, loaiXe=None):
+    bienSoChuan, _ = chuan_hoa_va_kiem_tra_bien_so(bienSo, loaiXe=loaiXe)
+    return bienSoChuan
 
 
 def clean_bien_so_key(bienSo):
@@ -126,9 +209,9 @@ def chuan_hoa_cot_bien_so_db():
     )
 
 
-def is_valid_bien_so(bienSo):
-    bienSoChuan = normalize_bien_so(bienSo)
-    return bool(bienSoChuan and BIEN_SO_REGEX.match(bienSoChuan))
+def is_valid_bien_so(bienSo, loaiXe=None):
+    _, thongBaoLoi = chuan_hoa_va_kiem_tra_bien_so(bienSo, loaiXe=loaiXe)
+    return thongBaoLoi is None
 
 
 def is_valid_so_dt(soDienThoai):
@@ -231,8 +314,8 @@ def lap_phieu_tiep_nhan(hoTenKhachHang, soDienThoai, bienSo, loaiXe, loiMoTa, nh
     # Lưu thông tin khách hàng, xe (nếu chưa có) và tạo phiếu tiếp nhận ở trạng thái Phiếu chờ (B6)
     hoTenKhachHang = hoTenKhachHang.strip()
     soDienThoai = soDienThoai.strip()
-    bienSo = normalize_bien_so(bienSo)
     loaiXe = loaiXe.strip()
+    bienSo = normalize_bien_so(bienSo, loaiXe=loaiXe)
     loiMoTa = loiMoTa.strip()
 
     xe = get_xe_by_bien_so(bienSo)
