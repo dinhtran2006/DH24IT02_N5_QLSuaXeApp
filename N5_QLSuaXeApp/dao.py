@@ -1,8 +1,11 @@
 import math
 
+from sqlalchemy.exc import IntegrityError
+
 from N5_QLSuaXeApp.model import (
     HangMuc, LinhKien, TaiKhoan, NguoiDung,
-    Xe, PhieuTiepNhan, QuyDinh, TrangThaiPhieuTiepNhan
+    Xe, PhieuTiepNhan, QuyDinh, TrangThaiPhieuTiepNhan, PhieuSuaChua, TrangThaiPhieuSuaChua,
+    VaiTroPhanCong, PhanCongSuaChua, TaiKhoanRole, TrangThaiTaiKhoan, ChiTietSuaChua
 )
 
 from N5_QLSuaXeApp import app, db
@@ -12,6 +15,7 @@ from sqlalchemy import func, or_
 from datetime import datetime, date, timedelta
 
 import hashlib, re, cloudinary.uploader
+
 
 def load_hangMucs(kw_hm=None):
     query = HangMuc.query.filter(func.lower(HangMuc.trangThai) != "ngừng kinh doanh")
@@ -30,47 +34,55 @@ def load_linhKiens(kw_lk=None):
 
     return query.order_by('id').all()
 
+
 def authenticate(username, password):
     password = str(hashlib.md5(password.strip().encode('utf-8')).hexdigest())
 
     return TaiKhoan.query.filter(TaiKhoan.username == username.strip(), TaiKhoan.password == password).first()
 
+
 def get_taiKhoan_by_taiKhoan_id(taiKhoan_id):
     return TaiKhoan.query.get(int(taiKhoan_id))
+
 
 def check_existing_username(username):
     return TaiKhoan.query.filter(TaiKhoan.username == username.strip()).first()
 
+
 def check_existing_soDT(soDT, exclude_id=None):
     query = NguoiDung.query.filter(NguoiDung.soDT == soDT.strip())
 
-    #Kiểm tra có tồn tại người dùng không hay chỉ có tài khoản. Và kiểm tra có người nào có số đt mới cập nhật chưa
+    # Kiểm tra có tồn tại người dùng không hay chỉ có tài khoản. Và kiểm tra có người nào có số đt mới cập nhật chưa
     if exclude_id:
-        #Bỏ qua chính bản thân người đang chỉnh sửa
+        # Bỏ qua chính bản thân người đang chỉnh sửa
         query = query.filter(NguoiDung.id != exclude_id)
     return query.first()
+
 
 def update_profile(taiKhoan, soDT, avatar=None):
     if taiKhoan.nguoiDung:
         taiKhoan.nguoiDung.soDT = soDT.strip()
 
-    #Tránh up file rỗng (and avatar.filename)
+    # Tránh up file rỗng (and avatar.filename)
     if avatar and avatar.filename:
         res = cloudinary.uploader.upload(avatar)
         taiKhoan.avatar = res['secure_url']
 
     db.session.commit()
 
+
 def update_password(taiKhoan, new_password):
     taiKhoan.password = str(hashlib.md5(new_password.strip().encode('utf-8')).hexdigest())
 
     db.session.commit()
+
 
 def is_valid_username(username):
     if not username:
         return False
 
     return not any(c.isspace() for c in username)
+
 
 def add_taiKhoan(hoTenND, soDT, username, password, avatar):
     nd = NguoiDung(hoTenND=hoTenND.strip(), soDT=soDT.strip())
@@ -80,13 +92,11 @@ def add_taiKhoan(hoTenND, soDT, username, password, avatar):
 
     if avatar and avatar.filename:
         res = cloudinary.uploader.upload(avatar)
-        #Đường dẫn avatar
+        # Đường dẫn avatar
         tk.avatar = res['secure_url']
 
     db.session.add_all([nd, tk])
     db.session.commit()
-
-
 
 
 # Các ký tự bị cấm xuất hiện trong biển số xe Việt Nam
@@ -433,7 +443,354 @@ def huy_phieu_tiep_nhan(maPhieuTiepNhan):
     return True, f'Đã hủy phiếu tiếp nhận #{phieuTiepNhan.id} (biển số {phieuTiepNhan.xe.bienSo}) thành công!'
 
 
-#DAO LÀM BÁO CÁO THỐNG KÊ
+# DAO LÀM CHỨC NĂNG LẬP PHIẾU SỬA CHỮA
+TRANG_THAI_PSC_DUOC_SUA = (
+    TrangThaiPhieuSuaChua.DANG_KIEM_TRA.value,
+    TrangThaiPhieuSuaChua.DANG_SUA_CHUA.value
+)
+
+def la_ktv_chinh(psc, ktv_id):
+    return bool(psc and ktv_id and psc.ktvChinh and psc.ktvChinh.id == int(ktv_id))
+
+def _hoan_lai_ton_kho(ctsc):
+    if ctsc.linhKien_id and (ctsc.soLuongLKSuDung or 0) > 0 and ctsc.linhKien:
+        ctsc.linhKien.soLuongTonKho = (ctsc.linhKien.soLuongTonKho or 0) + ctsc.soLuongLKSuDung
+        if ctsc.linhKien.soLuongTonKho > 0 and ctsc.linhKien.trangThai.strip().lower() == 'hết hàng':
+            ctsc.linhKien.trangThai = 'Đang kinh doanh'
+
+def get_ds_phieu_tiep_nhan_by_trang_thai(trang_thai, trang=1, so_dong_moi_trang=None):
+    if not trang_thai or not trang_thai.strip():
+        return [], 0
+
+    query = PhieuTiepNhan.query.filter(func.lower(PhieuTiepNhan.trangThai) == trang_thai.strip().lower())
+
+    tong_so = query.count()
+    page_size = so_dong_moi_trang or app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so / page_size) if tong_so > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    ds_phieu_tiep_nhan = (
+        query.order_by(PhieuTiepNhan.id.asc())
+        .offset((trang_hien_tai - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+
+    return ds_phieu_tiep_nhan, tong_so
+
+def get_ds_phieu_sua_chua(kw=None, trang_thai=None, ngay=None, trang=1, so_dong_moi_trang=None):
+    query = PhieuSuaChua.query
+
+    if kw and kw.strip():
+        tuKhoaChuan = kw.strip()
+        tuKhoaBienSo = clean_bien_so_key(tuKhoaChuan)
+        query = query.join(PhieuTiepNhan, PhieuSuaChua.phieuTiepNhan_id == PhieuTiepNhan.id).join(
+            Xe, PhieuTiepNhan.xe_id == Xe.id
+        )
+        dieuKienLoc = [Xe.bienSo.contains(tuKhoaChuan)]
+        if tuKhoaBienSo:
+            dieuKienLoc.append(chuan_hoa_cot_bien_so_db().contains(tuKhoaBienSo))
+        query = query.filter(or_(*dieuKienLoc))
+
+    if trang_thai and trang_thai.strip():
+        query = query.filter(PhieuSuaChua.trangThai == trang_thai.strip())
+
+    if ngay and ngay.strip():
+        try:
+            ngayLoc = datetime.strptime(ngay.strip(), '%Y-%m-%d').date()
+            ngayBatDau = datetime.combine(ngayLoc, datetime.min.time())
+            ngayKetThuc = ngayBatDau + timedelta(days=1)
+            query = query.filter(PhieuSuaChua.ngaySua >= ngayBatDau, PhieuSuaChua.ngaySua < ngayKetThuc)
+        except ValueError:
+            pass
+
+    tong_so = query.count()
+    page_size = so_dong_moi_trang or app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so / page_size) if tong_so > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    ds_phieu_sua_chua = (
+        query.order_by(PhieuSuaChua.id.desc())
+        .offset((trang_hien_tai - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+
+    return ds_phieu_sua_chua, tong_so
+
+
+def get_phieu_sua_chua_by_id(psc_id):
+    if not psc_id:
+        return None
+    return PhieuSuaChua.query.get(int(psc_id))
+
+
+def get_ds_ktv_phu(psc_id):
+    return PhanCongSuaChua.query.filter_by(phieuSuaChua_id=psc_id, vaiTro=VaiTroPhanCong.KTV_PHU.value
+    ).order_by(PhanCongSuaChua.id).all()
+
+
+def get_ds_ktv_kha_dung(psc_id):
+    ds_da_phan_cong = PhanCongSuaChua.query.filter_by(phieuSuaChua_id=psc_id).all()
+    ds_id_da_co = [pc.kyThuatVien_id for pc in ds_da_phan_cong]
+
+    query = NguoiDung.query.join(TaiKhoan, NguoiDung.id == TaiKhoan.nguoiDung_id).filter(
+        TaiKhoan.role == TaiKhoanRole.TECHNICIAN,
+        TaiKhoan.trangThai == TrangThaiTaiKhoan.ACTIVE)
+    if ds_id_da_co:
+        query = query.filter(NguoiDung.id.notin_(ds_id_da_co))
+
+    return query.order_by(NguoiDung.hoTenND).all()
+
+
+def get_ds_chi_tiet_sua_chua(psc_id):
+    return ChiTietSuaChua.query.filter_by(phieuSuaChua_id=psc_id).order_by(ChiTietSuaChua.id).all()
+
+
+def nhan_sua_chua(ptn_id, ktv_chinh_id):
+    ptn = PhieuTiepNhan.query.get(int(ptn_id))
+    if not ptn:
+        return None, 'Không tìm thấy phiếu tiếp nhận!'
+
+    if ptn.trangThai != TrangThaiPhieuTiepNhan.PHIEU_CHO.value:
+        return None, 'Chỉ có thể nhận sửa chữa phiếu đang ở trạng thái Phiếu chờ!'
+
+    if ptn.phieuSuaChua:
+        return None, 'Phiếu tiếp nhận này đã được lập phiếu sửa chữa rồi!'
+
+    ptn.capNhatTrangThai(TrangThaiPhieuTiepNhan.DANG_XU_LY.value)
+
+    psc = PhieuSuaChua(phieuTiepNhan_id=ptn.id, trangThai=TrangThaiPhieuSuaChua.DANG_KIEM_TRA.value)
+    phan_cong = PhanCongSuaChua(phieuSuaChua=psc, kyThuatVien_id=int(ktv_chinh_id), vaiTro=VaiTroPhanCong.KTV_CHINH.value)
+
+    db.session.add_all([psc, phan_cong])
+    db.session.commit()
+    return psc, f'Đã nhận sửa chữa và lập phiếu PSC{psc.id} thành công!'
+
+
+def them_ktv_ho_tro(psc_id, ktv_id, nguoi_thao_tac_id):
+    psc = get_phieu_sua_chua_by_id(int(psc_id))
+    if not psc:
+        return False, 'Không tìm thấy phiếu sửa chữa!'
+
+    if not la_ktv_chinh(psc, nguoi_thao_tac_id):
+        return False, 'Chỉ KTV chính của phiếu mới được thêm kỹ thuật viên hỗ trợ!'
+
+    if psc.trangThai not in TRANG_THAI_PSC_DUOC_SUA:
+        return False, 'Phiếu sửa chữa đã chốt, không thể thay đổi nhân sự!'
+
+    if not ktv_id:
+        return False, 'Vui lòng chọn kỹ thuật viên hỗ trợ!'
+
+    try:
+        ma_ktv = int(ktv_id)
+    except ValueError:
+        return False, 'Mã kỹ thuật viên không hợp lệ!'
+
+    ktv = NguoiDung.query.join(TaiKhoan, NguoiDung.id == TaiKhoan.nguoiDung_id).filter(
+        NguoiDung.id == ma_ktv,
+        TaiKhoan.role == TaiKhoanRole.TECHNICIAN,
+        TaiKhoan.trangThai == TrangThaiTaiKhoan.ACTIVE
+    ).first()
+    if not ktv:
+        return False, 'Kỹ thuật viên không tồn tại hoặc tài khoản đã ngừng hoạt động!'
+
+    da_co = PhanCongSuaChua.query.filter_by(phieuSuaChua_id=psc.id, kyThuatVien_id=ktv.id).first()
+    if da_co:
+        return False, f'Kỹ thuật viên {ktv.hoTenND} đã có trong phiếu PSC{psc.id}!'
+
+    phan_cong = PhanCongSuaChua(phieuSuaChua_id=psc.id, kyThuatVien_id=ktv.id)
+    db.session.add(phan_cong)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return False, f'Kỹ thuật viên {ktv.hoTenND} đã có trong phiếu PSC{psc.id}!'
+    return True, f'Đã thêm KTV hỗ trợ {ktv.hoTenND} vào phiếu PSC{psc.id}!'
+
+
+def xoa_ktv_ho_tro(psc_id, ktv_id, nguoi_thao_tac_id):
+    psc = get_phieu_sua_chua_by_id(int(psc_id))
+    if not psc:
+        return False, 'Không tìm thấy phiếu sửa chữa!'
+
+    if not la_ktv_chinh(psc, nguoi_thao_tac_id):
+        return False, 'Chỉ KTV chính của phiếu mới được gỡ kỹ thuật viên hỗ trợ!'
+
+    if psc.trangThai not in TRANG_THAI_PSC_DUOC_SUA:
+        return False, 'Phiếu sửa chữa đã chốt, không thể thay đổi nhân sự!'
+
+    phan_cong = PhanCongSuaChua.query.filter_by(phieuSuaChua_id=psc.id, kyThuatVien_id=int(ktv_id)).first()
+    if not phan_cong:
+        return False, 'Không tìm thấy kỹ thuật viên hỗ trợ trong phiếu này!'
+
+    if phan_cong.vaiTro == VaiTroPhanCong.KTV_CHINH.value:
+        return False, 'Không thể gỡ KTV chính khỏi phiếu sửa chữa!'
+
+    ten_ktv = phan_cong.kyThuatVien.hoTenND if phan_cong.kyThuatVien else ''
+    db.session.delete(phan_cong)
+    db.session.commit()
+    return True, f'Đã gỡ KTV hỗ trợ {ten_ktv} khỏi phiếu PSC{psc.id}!'
+
+
+def them_chi_tiet_sua_chua(psc_id, hang_muc_id, linh_kien_id=None, so_luong=0, nguoi_thao_tac_id=None):
+    psc = get_phieu_sua_chua_by_id(int(psc_id))
+    if not psc:
+        return False, 'Không tìm thấy phiếu sửa chữa!'
+
+    if not la_ktv_chinh(psc, nguoi_thao_tac_id):
+        return False, 'Chỉ KTV chính của phiếu mới được thêm hạng mục hoặc linh kiện!'
+
+    if psc.trangThai not in TRANG_THAI_PSC_DUOC_SUA:
+        return False, 'Phiếu sửa chữa đã chốt, không thể thêm hạng mục hoặc linh kiện!'
+
+    if not hang_muc_id:
+        return False, 'Vui lòng chọn hạng mục sửa chữa!'
+
+    try:
+        ma_hm = int(hang_muc_id)
+    except ValueError:
+        return False, 'Hạng mục sửa chữa không hợp lệ!'
+
+    hm = HangMuc.query.get(ma_hm)
+    if not hm or hm.trangThai.strip().lower() == 'ngừng kinh doanh':
+        return False, 'Hạng mục sửa chữa không tồn tại hoặc đã ngừng kinh doanh!'
+
+    try:
+        sl = int(so_luong) if so_luong not in (None, '') else 0
+    except ValueError:
+        return False, 'Số lượng linh kiện phải là số nguyên!'
+
+    if sl < 0:
+        return False, 'Số lượng linh kiện không được âm!'
+
+    if linh_kien_id:
+        try:
+            ma_lk = int(linh_kien_id)
+        except ValueError:
+            return False, 'Linh kiện sửa chữa không hợp lệ!'
+
+        lk = LinhKien.query.get(ma_lk)
+        if not lk or lk.trangThai.strip().lower() == 'ngừng kinh doanh':
+            return False, 'Linh kiện không tồn tại hoặc đã ngừng kinh doanh!'
+
+        if sl <= 0:
+            return False, 'Số lượng linh kiện phải lớn hơn 0!'
+
+        ton_kho = lk.soLuongTonKho or 0
+        if sl > ton_kho:
+            return False, f'Tồn kho linh kiện "{lk.tenLK}" không đủ (chỉ còn {ton_kho})!'
+
+        lk.soLuongTonKho = ton_kho - sl
+        if lk.soLuongTonKho == 0:
+            lk.trangThai = 'Hết hàng'
+
+        ct = ChiTietSuaChua(
+            phieuSuaChua_id=psc.id,
+            hangMuc_id=hm.id,
+            linhKien_id=lk.id,
+            soLuongLKSuDung=sl,
+            donGiaLKThucTe=lk.giaNiemYet or 0,
+            donGiaHMThucTe=hm.tienCong or 0
+        )
+    else:
+        if sl > 0:
+            return False, 'Vui lòng chọn linh kiện khi nhập số lượng lớn hơn 0!'
+
+        ct = ChiTietSuaChua(
+            phieuSuaChua_id=psc.id,
+            hangMuc_id=hm.id,
+            linhKien_id=None,
+            soLuongLKSuDung=0,
+            donGiaLKThucTe=0,
+            donGiaHMThucTe=hm.tienCong or 0
+        )
+
+    db.session.add(ct)
+    db.session.commit()
+    return True, f'Đã thêm hạng mục "{hm.tenHM}" vào phiếu PSC{psc.id}!'
+
+
+def xoa_chi_tiet_sua_chua(psc_id, ct_id, nguoi_thao_tac_id):
+    psc = get_phieu_sua_chua_by_id(int(psc_id))
+    if not psc:
+        return False, 'Không tìm thấy phiếu sửa chữa!'
+
+    if not la_ktv_chinh(psc, nguoi_thao_tac_id):
+        return False, 'Chỉ KTV chính của phiếu mới được xóa chi tiết sửa chữa!'
+
+    if psc.trangThai not in TRANG_THAI_PSC_DUOC_SUA:
+        return False, f'Phiếu sửa chữa đang ở trạng thái "{psc.trangThai}", không thể xóa chi tiết!'
+
+    ct = ChiTietSuaChua.query.filter_by(id=int(ct_id), phieuSuaChua_id=psc.id).first()
+    if not ct:
+        return False, 'Không tìm thấy dòng chi tiết sửa chữa!'
+
+    _hoan_lai_ton_kho(ct)
+    db.session.delete(ct)
+    db.session.commit()
+    return True, f'Đã xóa dòng chi tiết khỏi phiếu PSC{psc.id}!'
+
+
+def bat_dau_sua_chua(psc_id, nguoi_thao_tac_id):
+    psc = get_phieu_sua_chua_by_id(int(psc_id))
+    if not psc:
+        return False, 'Không tìm thấy phiếu sửa chữa!'
+
+    if not la_ktv_chinh(psc, nguoi_thao_tac_id):
+        return False, 'Chỉ KTV chính của phiếu mới được bắt đầu sửa chữa!'
+
+    if psc.trangThai != TrangThaiPhieuSuaChua.DANG_KIEM_TRA.value:
+        return False, 'Chỉ phiếu ở trạng thái "Đang kiểm tra" mới bắt đầu sửa chữa được!'
+
+    if not psc.dsChiTietSuaChua:
+        return False, 'Vui lòng thêm ít nhất 1 hạng mục sửa chữa trước khi bắt đầu sửa!'
+
+    psc.capNhatTrangThai(TrangThaiPhieuSuaChua.DANG_SUA_CHUA.value)
+    db.session.commit()
+    return True, f'Phiếu PSC{psc.id} đã chuyển sang trạng thái Đang sửa chữa!'
+
+
+def huy_sua_chua(psc_id, nguoi_thao_tac_id):
+    psc = get_phieu_sua_chua_by_id(int(psc_id))
+    if not psc:
+        return False, 'Không tìm thấy phiếu sửa chữa!'
+
+    if not la_ktv_chinh(psc, nguoi_thao_tac_id):
+        return False, 'Chỉ KTV chính của phiếu mới được hủy sửa chữa!'
+
+    if psc.trangThai != TrangThaiPhieuSuaChua.DANG_KIEM_TRA.value:
+        return False, 'Chỉ có thể hủy phiếu sửa chữa ở trạng thái "Đang kiểm tra"!'
+
+    for ct in psc.dsChiTietSuaChua:
+        _hoan_lai_ton_kho(ct)
+
+    psc.capNhatTrangThai(TrangThaiPhieuSuaChua.DA_HUY.value)
+    psc.phieuTiepNhan.capNhatTrangThai(TrangThaiPhieuTiepNhan.DA_HUY.value)
+    db.session.commit()
+    return True, f'Đã hủy phiếu PSC{psc.id} (phiếu tiếp nhận #{psc.phieuTiepNhan_id} chuyển sang Đã hủy) và hoàn lại tồn kho!'
+
+
+def hoan_thanh_sua_chua(psc_id, nguoi_thao_tac_id):
+    psc = get_phieu_sua_chua_by_id(int(psc_id))
+    if not psc:
+        return False, 'Không tìm thấy phiếu sửa chữa!'
+
+    if not la_ktv_chinh(psc, nguoi_thao_tac_id):
+        return False, 'Chỉ KTV chính của phiếu mới được xác nhận hoàn thành sửa chữa!'
+
+    if psc.trangThai != TrangThaiPhieuSuaChua.DANG_SUA_CHUA.value:
+        return False, 'Chỉ phiếu ở trạng thái "Đang sửa chữa" mới xác nhận hoàn thành được!'
+
+    if not psc.dsChiTietSuaChua:
+        return False, 'Phiếu sửa chữa chưa có hạng mục nào, không thể hoàn thành!'
+
+    psc.capNhatTrangThai(TrangThaiPhieuSuaChua.DA_SUA_XONG.value)
+    psc.phieuTiepNhan.capNhatTrangThai(TrangThaiPhieuTiepNhan.HOAN_THANH.value)
+    db.session.commit()
+    return True, f'Đã hoàn thành sửa chữa phiếu PSC{psc.id}! Phiếu đã chuyển sang bộ phận Thu ngân.'
+
+# DAO LÀM BÁO CÁO THỐNG KÊ
 def _parse_date_range(tu_ngay=None, den_ngay=None):
     start, end = None, None
     try:
@@ -448,6 +805,7 @@ def _parse_date_range(tu_ngay=None, den_ngay=None):
     except ValueError:
         pass
     return start, end
+
 
 def stats_ty_le_loai_xe(tu_ngay=None, den_ngay=None, trang=1):
     start, end = _parse_date_range(tu_ngay, den_ngay)

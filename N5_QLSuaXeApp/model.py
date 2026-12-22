@@ -28,6 +28,17 @@ class TrangThaiPhieuTiepNhan(str, PyEnum):
     HOAN_THANH = 'Hoàn thành'
     DA_HUY = 'Đã hủy'
 
+class TrangThaiPhieuSuaChua(str, PyEnum):
+    DANG_KIEM_TRA = 'Đang kiểm tra'
+    DANG_SUA_CHUA = 'Đang sửa chữa'
+    DA_SUA_XONG = 'Đã sửa xong'
+    DA_THANH_TOAN = 'Đã thanh toán'
+    DA_HUY = 'Đã hủy'
+
+class VaiTroPhanCong(str, PyEnum):
+    KTV_CHINH = 'KTV chính'
+    KTV_PHU = 'KTV phụ'
+
 class NguoiDung(BaseModel):
     hoTenND = Column(String(100), nullable=False)
     soDT = Column(String(15), nullable=False, unique=True)
@@ -42,6 +53,8 @@ class NguoiDung(BaseModel):
 
     #QH: 1-N (Nhân viên tiếp nhận lập nhiều phiếu tiếp nhận)
     dsPhieuTiepNhan = relationship('PhieuTiepNhan', backref='nhanVienTiepNhan', lazy=True)
+
+    dsPhanCongSuaChua = relationship('PhanCongSuaChua', backref='kyThuatVien', lazy=True)
 
     #Chỉ có 1 bộ quy định
     quyDinh = relationship('QuyDinh', backref='quanLy', lazy=True, uselist=False)
@@ -80,8 +93,69 @@ class PhieuTiepNhan(BaseModel):
     xe_id = Column(Integer, ForeignKey(Xe.id), nullable=False)
     nhanVienTiepNhan_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False)
 
+    phieuSuaChua = relationship('PhieuSuaChua', backref='phieuTiepNhan', lazy=True, uselist=False)
+
     def capNhatTrangThai(self, trangThaiMoi):
         self.trangThai = trangThaiMoi
+
+class PhieuSuaChua(BaseModel):
+    ngaySua = Column(DateTime, nullable=False, default=datetime.now)
+    trangThai = Column(String(50), nullable=False, default=TrangThaiPhieuSuaChua.DANG_KIEM_TRA.value)
+
+    phieuTiepNhan_id = Column(Integer, ForeignKey(PhieuTiepNhan.id), nullable=False, unique=True)
+
+    phanCongSuaChua = relationship('PhanCongSuaChua', backref='phieuSuaChua', lazy=True, cascade='all, delete-orphan')
+    dsChiTietSuaChua = relationship('ChiTietSuaChua', backref='phieuSuaChua', lazy=True, cascade='all, delete-orphan')
+
+    def capNhatTrangThai(self, trangThaiMoi):
+        self.trangThai = trangThaiMoi
+
+    @property
+    def ktvChinh(self):
+        for pc in self.phanCongSuaChua:
+            if pc.vaiTro == VaiTroPhanCong.KTV_CHINH.value:
+                return pc.kyThuatVien
+        return None
+
+class PhanCongSuaChua(BaseModel):
+    #Tránh phân công 1 KTV 2 lần
+    __table_args__ = (
+        db.UniqueConstraint('phieuSuaChua_id', 'kyThuatVien_id', name='uq_pc_psc_ktv'),
+    )
+
+    vaiTro = Column(String(20), nullable=False, default=VaiTroPhanCong.KTV_PHU.value)
+    thoiGianThamGia = Column(DateTime, nullable=False, default=datetime.now)
+
+    phieuSuaChua_id = Column(Integer, ForeignKey(PhieuSuaChua.id), nullable=False)
+    kyThuatVien_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=False)
+
+class HangMuc(BaseModel):
+    tenHM = Column(String(100), nullable=False)
+    tienCong = Column(Float, default=0)
+    trangThai = Column(String(50), nullable=False)
+
+    dsChiTietSuaChua = relationship('ChiTietSuaChua', backref='hangMuc', lazy=True)
+
+class LinhKien(BaseModel):
+    tenLK = Column(String(100), nullable=False)
+    giaNiemYet = Column(Float, default=0)
+    soLuongTonKho = Column(Integer, default=0)
+    trangThai = Column(String(50), nullable=False)
+
+    dsChiTietSuaChua = relationship('ChiTietSuaChua', backref='linhKien', lazy=True)
+
+class ChiTietSuaChua(BaseModel):
+    soLuongLKSuDung = Column(Integer, nullable=False, default=0)
+    donGiaLKThucTe = Column(Float, nullable=False, default=0)
+    donGiaHMThucTe = Column(Float, nullable=False)
+
+    phieuSuaChua_id = Column(Integer, ForeignKey(PhieuSuaChua.id), nullable=False)
+    hangMuc_id = Column(Integer, ForeignKey(HangMuc.id), nullable=False)
+    linhKien_id = Column(Integer, ForeignKey(LinhKien.id), nullable=True)
+
+    @property
+    def thanhTien(self):
+        return (self.donGiaHMThucTe or 0) + (self.soLuongLKSuDung or 0) * (self.donGiaLKThucTe or 0)
 
 class QuyDinh(BaseModel):
     thueVAT = Column(Float, default=0)
@@ -92,17 +166,6 @@ class QuyDinh(BaseModel):
 
     def kiemTraHopLe(self, soXeDaNhanHomNay):
         return soXeDaNhanHomNay < self.soXeToiDa
-
-class HangMuc(BaseModel):
-    tenHM = Column(String(100), nullable=False)
-    tienCong = Column(Float, default=0)
-    trangThai = Column(String(50), nullable=False)
-
-class LinhKien(BaseModel):
-    tenLK = Column(String(100), nullable=False)
-    giaNiemYet = Column(Float, default=0)
-    soLuongTonKho = Column(Integer, default=0)
-    trangThai = Column(String(50), nullable=False)
 
 if __name__ == '__main__':
     with app.app_context():

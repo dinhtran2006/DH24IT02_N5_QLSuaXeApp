@@ -514,22 +514,221 @@ def huy_phieu_tiep_nhan_process(maPhieuTiepNhan):
     return redirect(url_for('nhanVienTiepNhan_view', **thamSoUrl))
 
 
-@app.route('/khachHang')
-@role_required(TaiKhoanRole.CUSTOMER)
-def khachHang_view():
-    return render_template('nguoiDung/khachHangUI.html')
+def _redirect_ky_thuat_vien(psc_id=None, anchor=False):
+    tham_so = {}
+    kw = request.form.get('kw', '').strip()
+    trang_thai = request.form.get('trang_thai', '').strip()
+    ngay = request.form.get('ngay', '').strip()
+    page_ptn = request.form.get('page_ptn', type=int) or 1
+    page_psc = request.form.get('page_psc', type=int) or 1
+
+    if psc_id:
+        tham_so['psc_id'] = psc_id
+    if kw:
+        tham_so['kw'] = kw
+    if trang_thai:
+        tham_so['trang_thai'] = trang_thai
+    if ngay:
+        tham_so['ngay'] = ngay
+    if page_ptn > 1:
+        tham_so['page_ptn'] = page_ptn
+    if page_psc > 1:
+        tham_so['page_psc'] = page_psc
+
+    url = url_for('kyThuatVien_view', **tham_so)
+    return redirect(f'{url}#khung-sua-chua' if (anchor and psc_id) else url)
 
 
 @app.route('/kyThuatVien')
 @role_required(TaiKhoanRole.TECHNICIAN)
 def kyThuatVien_view():
-    return render_template('nguoiDung/kyThuatVienUI.html')
+    page_size = app.config.get('PAGE_SIZE', 6)
+
+    current_page_ptn = max(1, request.args.get('page_ptn', 1, type=int) or 1)
+    current_page_psc = max(1, request.args.get('page_psc', 1, type=int) or 1)
+    kw = request.args.get('kw', '').strip()
+    trang_thai = request.args.get('trang_thai', '').strip()
+    ngay = request.args.get('ngay', '').strip()
+    psc_id = request.args.get('psc_id', type=int)
+
+    ds_phieu_cho, total_ptn = dao.get_ds_phieu_tiep_nhan_by_trang_thai(
+        TrangThaiPhieuTiepNhan.PHIEU_CHO.value,
+        trang=current_page_ptn,
+        so_dong_moi_trang=page_size
+    )
+    pages_ptn = math.ceil(total_ptn / page_size) if total_ptn > 0 else 1
+    current_page_ptn = min(current_page_ptn, pages_ptn)
+
+    ds_phieu_sua_chua, total_psc = dao.get_ds_phieu_sua_chua(
+        kw=kw,
+        trang_thai=trang_thai,
+        ngay=ngay,
+        trang=current_page_psc,
+        so_dong_moi_trang=page_size
+    )
+    pages_psc = math.ceil(total_psc / page_size) if total_psc > 0 else 1
+    current_page_psc = min(current_page_psc, pages_psc)
+
+    psc_dang_chon = dao.get_phieu_sua_chua_by_id(psc_id) if psc_id else None
+    la_ktv_chinh = False
+    ds_ktv_phu = []
+    ds_ktv_kha_dung = []
+    ds_hang_muc = []
+    ds_linh_kien = []
+    ds_chi_tiet = []
+    tong_du_kien = 0
+
+    if psc_dang_chon:
+        la_ktv_chinh = dao.la_ktv_chinh(psc_dang_chon, current_user.nguoiDung_id)
+        ds_ktv_phu = dao.get_ds_ktv_phu(psc_dang_chon.id)
+        ds_chi_tiet = dao.get_ds_chi_tiet_sua_chua(psc_dang_chon.id)
+        tong_du_kien = sum(ct.thanhTien for ct in ds_chi_tiet)
+
+        if la_ktv_chinh and psc_dang_chon.trangThai in dao.TRANG_THAI_PSC_DUOC_SUA:
+            ds_ktv_kha_dung = dao.get_ds_ktv_kha_dung(psc_dang_chon.id)
+            ds_hang_muc = dao.load_hangMucs()
+            ds_linh_kien = dao.load_linhKiens()
+
+    return render_template(
+        'nguoiDung/kyThuatVienUI.html',
+        ds_phieu_cho=ds_phieu_cho,
+        total_ptn=total_ptn,
+        pages_ptn=pages_ptn,
+        current_page_ptn=current_page_ptn,
+        ds_phieu_sua_chua=ds_phieu_sua_chua,
+        total_psc=total_psc,
+        pages_psc=pages_psc,
+        current_page_psc=current_page_psc,
+        psc_dang_chon=psc_dang_chon,
+        la_ktv_chinh=la_ktv_chinh,
+        ds_ktv_phu=ds_ktv_phu,
+        ds_ktv_kha_dung=ds_ktv_kha_dung,
+        ds_hang_muc=ds_hang_muc,
+        ds_linh_kien=ds_linh_kien,
+        ds_chi_tiet=ds_chi_tiet,
+        tong_du_kien=tong_du_kien
+    )
+
+
+@app.route('/kyThuatVien/nhan-sua-chua/<int:ptn_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def nhan_sua_chua_process(ptn_id):
+    try:
+        psc, thong_bao = dao.nhan_sua_chua(ptn_id, current_user.nguoiDung_id)
+        if psc:
+            flash(thong_bao, 'success')
+            return _redirect_ky_thuat_vien(psc_id=psc.id, anchor=True)
+        flash(thong_bao, 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi nhận sửa chữa!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=request.form.get('psc_id', type=int))
+
+
+@app.route('/kyThuatVien/them-ktv/<int:psc_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def them_ktv_ho_tro_process(psc_id):
+    ktv_id = request.form.get('ktv_id', '').strip()
+    try:
+        thanh_cong, thong_bao = dao.them_ktv_ho_tro(psc_id, ktv_id, current_user.nguoiDung_id)
+        flash(thong_bao, 'success' if thanh_cong else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi thêm kỹ thuật viên hỗ trợ!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=psc_id, anchor=True)
+
+
+@app.route('/kyThuatVien/xoa-ktv/<int:psc_id>/<int:ktv_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def xoa_ktv_ho_tro_process(psc_id, ktv_id):
+    try:
+        thanh_cong, thong_bao = dao.xoa_ktv_ho_tro(psc_id, ktv_id, current_user.nguoiDung_id)
+        flash(thong_bao, 'success' if thanh_cong else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi gỡ kỹ thuật viên hỗ trợ!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=psc_id, anchor=True)
+
+
+@app.route('/kyThuatVien/them-chi-tiet/<int:psc_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def them_chi_tiet_sua_chua_process(psc_id):
+    hang_muc_id = request.form.get('hang_muc_id', '').strip()
+    linh_kien_id = request.form.get('linh_kien_id', '').strip() or None
+    so_luong = request.form.get('so_luong', '0').strip() or '0'
+    try:
+        thanh_cong, thong_bao = dao.them_chi_tiet_sua_chua(
+            psc_id=psc_id,
+            hang_muc_id=hang_muc_id,
+            linh_kien_id=linh_kien_id,
+            so_luong=so_luong,
+            nguoi_thao_tac_id=current_user.nguoiDung_id
+        )
+        flash(thong_bao, 'success' if thanh_cong else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi thêm hạng mục sửa chữa!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=psc_id, anchor=True)
+
+
+@app.route('/kyThuatVien/xoa-chi-tiet/<int:psc_id>/<int:ct_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def xoa_chi_tiet_sua_chua_process(psc_id, ct_id):
+    try:
+        thanh_cong, thong_bao = dao.xoa_chi_tiet_sua_chua(psc_id, ct_id, current_user.nguoiDung_id)
+        flash(thong_bao, 'success' if thanh_cong else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi xóa dòng chi tiết!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=psc_id, anchor=True)
+
+
+@app.route('/kyThuatVien/bat-dau-sua/<int:psc_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def bat_dau_sua_chua_process(psc_id):
+    try:
+        thanh_cong, thong_bao = dao.bat_dau_sua_chua(psc_id, current_user.nguoiDung_id)
+        flash(thong_bao, 'success' if thanh_cong else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi bắt đầu sửa chữa!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=psc_id, anchor=True)
+
+
+@app.route('/kyThuatVien/huy-sua-chua/<int:psc_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def huy_sua_chua_process(psc_id):
+    try:
+        thanh_cong, thong_bao = dao.huy_sua_chua(psc_id, current_user.nguoiDung_id)
+        flash(thong_bao, 'success' if thanh_cong else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi hủy phiếu sửa chữa!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=psc_id, anchor=True)
+
+
+@app.route('/kyThuatVien/hoan-thanh/<int:psc_id>', methods=['post'])
+@role_required(TaiKhoanRole.TECHNICIAN)
+def hoan_thanh_sua_chua_process(psc_id):
+    try:
+        thanh_cong, thong_bao = dao.hoan_thanh_sua_chua(psc_id, current_user.nguoiDung_id)
+        flash(thong_bao, 'success' if thanh_cong else 'warning')
+    except Exception:
+        flash('Hệ thống xảy ra lỗi khi xác nhận hoàn thành sửa chữa!', 'danger')
+
+    return _redirect_ky_thuat_vien(psc_id=psc_id, anchor=True)
 
 
 @app.route('/thuNgan')
 @role_required(TaiKhoanRole.CASHIER)
 def thuNgan_view():
     return render_template('nguoiDung/thuNganUI.html')
+
+
+@app.route('/khachHang')
+@role_required(TaiKhoanRole.CUSTOMER)
+def khachHang_view():
+    return render_template('nguoiDung/khachHangUI.html')
 
 
 @app.route('/profile')
@@ -548,7 +747,7 @@ def edit_profile_process():
     #Thật ra form đã xử lý bắt nhập số điện thoại nhưng kiểm tra đk cho an toàn
     if not soDT:
         flash('Vui lòng nhập số điện thoại!', 'danger')
-    elif not soDT.isdigit() or len(soDT) != 10:
+    elif not dao.is_valid_so_dt(soDT):
         flash("Số điện thoại không hợp lệ! Vui lòng nhập số điện thoại là chữ số và tối đa có 10 số!", 'danger')
     # exclude_id là người dùng đang edit đã có thông tin người dùng
     elif dao.check_existing_soDT(soDT, exclude_id=current_user.nguoiDung.id if current_user.nguoiDung else None):

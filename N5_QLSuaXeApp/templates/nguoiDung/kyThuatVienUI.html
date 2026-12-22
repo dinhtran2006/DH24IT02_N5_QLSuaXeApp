@@ -6,5 +6,780 @@
 {% block page_subtitle %}Phân công KTV, báo giá dự kiến, trừ tồn kho và cập nhật phát sinh{% endblock %}
 
 {% block content %}
+{% set kw = request.args.get('kw', '').strip() %}
+{% set trang_thai = request.args.get('trang_thai', '').strip() %}
+{% set ngay = request.args.get('ngay', '').strip() %}
+{% set dang_loc = kw or trang_thai or ngay %}
 
+{% set ds_phieu_cho = ds_phieu_cho | default([], true) %}
+{% set ds_phieu_sua_chua = ds_phieu_sua_chua | default([], true) %}
+
+{% set total_ptn = total_ptn | default(ds_phieu_cho | length, true) %}
+{% set pages_ptn = pages_ptn | default(1, true) %}
+{% set current_page_ptn = current_page_ptn | default(1, true) %}
+
+{% set total_psc = total_psc | default(ds_phieu_sua_chua | length, true) %}
+{% set pages_psc = pages_psc | default(1, true) %}
+{% set current_page_psc = current_page_psc | default(1, true) %}
+
+<!-- Thông báo Flash -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+{% for category, msg in messages %}
+<div class="alert alert-{{ category }} alert-dismissible fade show py-2 text-center fw-semibold shadow-sm mb-3"
+     role="alert">
+    {{ msg }}
+    <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+</div>
+{% endfor %}
+{% endif %}
+{% endwith %}
+
+<!-- ==================== PHẦN 1: DANH SÁCH CHỜ & DANH SÁCH PHIẾU ĐÃ LẬP ==================== -->
+<div class="row g-4 mb-4">
+
+    <!-- Cột trái: Xe đang chờ sửa ("Phiếu chờ") -->
+    <div class="col-12 col-lg-5">
+        <div class="card shadow-sm h-100 d-flex flex-column">
+            <div class="card-header text-white d-flex justify-content-between align-items-center gap-2 py-2"
+                 style="background-color: #93b0d0;">
+                <span class="fw-bold">
+                    <i class="bi bi-hourglass-split me-1"></i>Xe đang chờ sửa ("Phiếu chờ")
+                </span>
+                <span class="badge bg-warning text-dark fw-semibold rounded-pill px-2 py-1 text-nowrap">
+                    Tổng cộng: {{ total_ptn }} phiếu
+                </span>
+            </div>
+
+            <div class="card-body p-3 bg-light flex-grow-1" style="max-height: 360px; overflow-y: auto;">
+                {% if ds_phieu_cho %}
+                {% for ptn in ds_phieu_cho %}
+                <div class="card border shadow-sm mb-3">
+                    <div class="card-body p-3">
+                        <div class="d-flex justify-content-between align-items-start mb-1">
+                            <span class="fw-bold fs-6" style="color: #45688e;">
+                                {{ ptn.xe.bienSo }}
+                            </span>
+                            <span class="badge bg-light text-secondary border fw-semibold">
+                                PTN #{{ ptn.id }}
+                            </span>
+                        </div>
+
+                        <div class="fw-semibold small mb-1">
+                            {{ ptn.xe.khachHang.hoTenND }}
+                            <span class="text-muted fw-normal">({{ ptn.xe.loaiXe }})</span>
+                        </div>
+
+                        <div class="text-muted small mb-3">
+                            <i class="bi bi-wrench-adjustable me-1"></i>{{ ptn.loiMoTa }}
+                        </div>
+
+                        <button type="button"
+                                class="btn btn-sm text-white fw-bold w-100"
+                                style="background-color: #45688e; border-color: #45688e;"
+                                data-bs-toggle="modal"
+                                data-bs-target="#confirmReceiveModal-{{ ptn.id }}">
+                            <i class="bi bi-check2-circle me-1"></i>Nhận sửa chữa
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                    Hiện không có xe nào đang chờ sửa.
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Phân trang Xe đang chờ sửa -->
+            {% if pages_ptn > 1 %}
+            <div class="card-footer bg-white py-2">
+                <nav aria-label="Phân trang phiếu chờ">
+                    <ul class="pagination pagination-sm justify-content-center mb-0">
+                        <li class="page-item {% if current_page_ptn <= 1 %}disabled{% endif %}">
+                            <a class="page-link"
+                               href="{{ url_for('kyThuatVien_view', page_ptn=current_page_ptn - 1, page_psc=current_page_psc if current_page_psc > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
+                                Trước
+                            </a>
+                        </li>
+
+                        {% for idx in range(1, pages_ptn + 1) %}
+                        <li class="page-item {% if idx == current_page_ptn %}active{% endif %}">
+                            <a class="page-link"
+                               {% if idx == current_page_ptn %}style="background-color: #45688e; border-color: #45688e;"{% else %}style="color: #45688e;"{% endif %}
+                               href="{{ url_for('kyThuatVien_view', page_ptn=idx, page_psc=current_page_psc if current_page_psc > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
+                                {{ idx }}
+                            </a>
+                        </li>
+                        {% endfor %}
+
+                        <li class="page-item {% if current_page_ptn >= pages_ptn %}disabled{% endif %}">
+                            <a class="page-link"
+                               href="{{ url_for('kyThuatVien_view', page_ptn=current_page_ptn + 1, page_psc=current_page_psc if current_page_psc > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
+                                Sau
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Cột phải: Phiếu sửa chữa đã lập -->
+    <div class="col-12 col-lg-7">
+        <div class="card shadow-sm h-100 d-flex flex-column">
+            <div class="card-header text-white d-flex justify-content-between align-items-center gap-2 py-2"
+                 style="background-color: #93b0d0;">
+                <span class="fw-bold">
+                    <i class="bi bi-clipboard2-check me-1"></i>Phiếu sửa chữa đã lập
+                </span>
+                <span class="badge bg-white fw-semibold rounded-pill px-2 py-1 text-nowrap" style="color: #45688e;">
+                    Tổng cộng: {{ total_psc }} phiếu
+                </span>
+            </div>
+
+            <!-- Thanh lọc phiếu sửa chữa: biển số, trạng thái, ngày -->
+            <div class="p-3 bg-light border-bottom">
+                <form method="get" action="{{ url_for('kyThuatVien_view') }}" class="row g-2 align-items-center">
+                    {% if psc_dang_chon %}
+                    <input type="hidden" name="psc_id" value="{{ psc_dang_chon.id }}">
+                    {% endif %}
+                    {% if current_page_ptn > 1 %}
+                    <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                    {% endif %}
+
+                    <div class="col-12 col-md-4">
+                        <input type="text"
+                               name="kw"
+                               value="{{ kw }}"
+                               class="form-control form-control-sm"
+                               placeholder="Tìm theo biển số xe...">
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <select name="trang_thai" class="form-select form-select-sm">
+                            <option value="">Tất cả trạng thái</option>
+                            <option value="Đang kiểm tra" {% if trang_thai == 'Đang kiểm tra' %}selected{% endif %}>Đang kiểm tra</option>
+                            <option value="Đang sửa chữa" {% if trang_thai == 'Đang sửa chữa' %}selected{% endif %}>Đang sửa chữa</option>
+                            <option value="Đã sửa xong" {% if trang_thai == 'Đã sửa xong' %}selected{% endif %}>Đã sửa xong</option>
+                            <option value="Đã thanh toán" {% if trang_thai == 'Đã thanh toán' %}selected{% endif %}>Đã thanh toán</option>
+                            <option value="Đã hủy" {% if trang_thai == 'Đã hủy' %}selected{% endif %}>Đã hủy</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <input type="date"
+                               name="ngay"
+                               value="{{ ngay }}"
+                               class="form-control form-control-sm"
+                               title="Lọc theo ngày">
+                    </div>
+
+                    <div class="col-12 col-md-2 d-flex gap-2">
+                        <button type="submit"
+                                class="btn btn-sm text-white fw-semibold flex-grow-1 text-nowrap"
+                                style="background-color: #45688e; border-color: #45688e;">
+                            <i class="bi bi-search me-1"></i>Tìm
+                        </button>
+                        {% if dang_loc %}
+                        <a href="{{ url_for('kyThuatVien_view', psc_id=psc_dang_chon.id if psc_dang_chon else None, page_ptn=current_page_ptn if current_page_ptn > 1 else None) }}"
+                           class="btn btn-sm btn-danger"
+                           title="Xóa bộ lọc">
+                            <i class="bi bi-x-lg"></i>
+                        </a>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+
+            <!-- Danh sách phiếu sửa chữa -->
+            <div class="card-body p-3 bg-light flex-grow-1" style="max-height: 300px; overflow-y: auto;">
+                {% if ds_phieu_sua_chua %}
+                {% for psc in ds_phieu_sua_chua %}
+                {% set is_selected = psc_dang_chon and (psc.id == psc_dang_chon.id) %}
+                <a href="{{ url_for('kyThuatVien_view', psc_id=psc.id, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None, page_ptn=current_page_ptn if current_page_ptn > 1 else None, page_psc=current_page_psc if current_page_psc > 1 else None) }}#khung-sua-chua"
+                   class="card text-decoration-none text-dark mb-2 shadow-sm {% if is_selected %}border-2{% else %}border{% endif %}"
+                   style="{% if is_selected %}border-color: #45688e !important; background-color: #eef4fa;{% endif %}">
+                    <div class="card-body py-2 px-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-bold" style="color: #45688e;">
+                                    PSC{{ psc.id }}
+                                    {% if is_selected %}
+                                    <span class="badge ms-1" style="background-color: #45688e; font-size: 0.7rem;">Đang chọn</span>
+                                    {% endif %}
+                                </div>
+                                <div class="fw-semibold small">{{ psc.phieuTiepNhan.xe.bienSo }}</div>
+                            </div>
+
+                            <div class="text-end">
+                                <div class="mb-1">
+                                    {% if psc.trangThai == 'Đang kiểm tra' %}
+                                    <span class="badge bg-info text-dark">Đang kiểm tra</span>
+                                    {% elif psc.trangThai == 'Đang sửa chữa' %}
+                                    <span class="badge text-white"
+                                          style="background-color: #45688e;">Đang sửa chữa</span>
+                                    {% elif psc.trangThai == 'Đã sửa xong' %}
+                                    <span class="badge bg-primary">Đã sửa xong</span>
+                                    {% elif psc.trangThai == 'Đã thanh toán' %}
+                                    <span class="badge bg-success">Đã thanh toán</span>
+                                    {% elif psc.trangThai == 'Đã hủy' %}
+                                    <span class="badge bg-secondary">Đã hủy</span>
+                                    {% else %}
+                                    <span class="badge bg-warning text-dark">{{ psc.trangThai }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted fw-semibold">
+                                    <i class="bi bi-person-badge me-1"></i>{{ psc.ktvChinh.hoTenND if psc.ktvChinh else 'Chưa phân công' }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-clipboard-x fs-2 d-block mb-2"></i>
+                    Chưa có phiếu sửa chữa nào phù hợp.
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Phân trang Phiếu sửa chữa -->
+            {% if pages_psc > 1 %}
+            <div class="card-footer bg-white py-2">
+                <nav aria-label="Phân trang phiếu sửa chữa">
+                    <ul class="pagination pagination-sm justify-content-center mb-0">
+                        <li class="page-item {% if current_page_psc <= 1 %}disabled{% endif %}">
+                            <a class="page-link"
+                               href="{{ url_for('kyThuatVien_view', page_psc=current_page_psc - 1, page_ptn=current_page_ptn if current_page_ptn > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
+                                Trước
+                            </a>
+                        </li>
+
+                        {% for idx in range(1, pages_psc + 1) %}
+                        <li class="page-item {% if idx == current_page_psc %}active{% endif %}">
+                            <a class="page-link"
+                               {% if idx == current_page_psc %}style="background-color: #45688e; border-color: #45688e;"{% else %}style="color: #45688e;"{% endif %}
+                               href="{{ url_for('kyThuatVien_view', page_psc=idx, page_ptn=current_page_ptn if current_page_ptn > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
+                                {{ idx }}
+                            </a>
+                        </li>
+                        {% endfor %}
+
+                        <li class="page-item {% if current_page_psc >= pages_psc %}disabled{% endif %}">
+                            <a class="page-link"
+                               href="{{ url_for('kyThuatVien_view', page_psc=current_page_psc + 1, page_ptn=current_page_ptn if current_page_ptn > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
+                                Sau
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- ==================== PHẦN 2: KHUNG LÀM VIỆC CỦA PHIẾU ĐANG CHỌN ==================== -->
+<div id="khung-sua-chua">
+    {% if psc_dang_chon %}
+    {% set co_the_chinh_sua = psc_dang_chon.trangThai in ['Đang kiểm tra', 'Đang sửa chữa'] %}
+
+    <!-- 2.1. Thông tin phiếu sửa chữa -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
+             style="background-color: #45688e;">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-bold fs-6">PSC{{ psc_dang_chon.id }}</span>
+                <span class="badge bg-white text-dark fw-bold">{{ psc_dang_chon.phieuTiepNhan.xe.bienSo }}</span>
+                {% if psc_dang_chon.trangThai == 'Đang kiểm tra' %}
+                <span class="badge bg-info text-dark">Đang kiểm tra</span>
+                {% elif psc_dang_chon.trangThai == 'Đang sửa chữa' %}
+                <span class="badge bg-warning text-dark">Đang sửa chữa</span>
+                {% elif psc_dang_chon.trangThai == 'Đã sửa xong' %}
+                <span class="badge bg-primary">Đã sửa xong</span>
+                {% elif psc_dang_chon.trangThai == 'Đã thanh toán' %}
+                <span class="badge bg-success">Đã thanh toán</span>
+                {% elif psc_dang_chon.trangThai == 'Đã hủy' %}
+                <span class="badge bg-secondary">Đã hủy</span>
+                {% else %}
+                <span class="badge bg-secondary">{{ psc_dang_chon.trangThai }}</span>
+                {% endif %}
+            </div>
+            <span class="small fw-semibold opacity-75">Thông tin phiếu</span>
+        </div>
+
+        <div class="card-body py-3">
+            <div class="text-muted small mb-1">Khách hàng và mô tả lỗi tiếp nhận</div>
+            <div class="fw-bold mb-1">
+                {{ psc_dang_chon.phieuTiepNhan.xe.khachHang.hoTenND }}
+                – {{ psc_dang_chon.phieuTiepNhan.xe.khachHang.soDT }}
+                <span class="fw-normal text-muted">({{ psc_dang_chon.phieuTiepNhan.xe.loaiXe }})</span>
+            </div>
+            <div class="p-2 rounded bg-light border small">
+                <strong>Lỗi mô tả:</strong> {{ psc_dang_chon.phieuTiepNhan.loiMoTa }}
+            </div>
+        </div>
+    </div>
+
+    <!-- 2.2. Phân công kỹ thuật viên hỗ trợ -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header text-white d-flex justify-content-between align-items-center py-2"
+             style="background-color: #93b0d0;">
+            <span class="fw-bold">
+                <i class="bi bi-people-fill me-1"></i>Phân công kỹ thuật viên hỗ trợ
+            </span>
+            <span class="small fw-semibold">Thêm kỹ thuật viên hỗ trợ</span>
+        </div>
+
+        <div class="card-body py-3">
+            <div class="row align-items-center g-3">
+                <!-- Danh sách KTV đang phụ trách -->
+                <div class="col-12 col-lg-7">
+                    <div class="d-flex flex-wrap align-items-stretch gap-2">
+                        <!-- KTV chính -->
+                        <span class="badge d-inline-flex align-items-center px-3 fw-semibold text-white text-break"
+                              style="background-color: #45688e; font-size: 0.9rem; min-height: 36px; max-width: 100%;">
+                            <i class="bi bi-star-fill me-1 text-warning flex-shrink-0"></i>
+                            <span>
+                                KTV chính:
+                                {% if psc_dang_chon.ktvChinh %}
+                                    {{ psc_dang_chon.ktvChinh.hoTenND }}{% if psc_dang_chon.ktvChinh.soDT %} - {{ psc_dang_chon.ktvChinh.soDT }}{% endif %}
+                                {% else %}
+                                    Chưa phân công
+                                {% endif %}
+                            </span>
+                        </span>
+
+                        <!-- Danh sách KTV phụ -->
+                        {% for pc in ds_ktv_phu %}
+                        <span class="badge d-inline-flex align-items-center gap-2 px-3 fw-semibold text-white text-break"
+                              style="background-color: #93b0d0; font-size: 0.9rem; min-height: 36px; max-width: 100%;">
+                            <span>KTV phụ: {{ pc.kyThuatVien.hoTenND }}{% if pc.kyThuatVien.soDT %} - {{ pc.kyThuatVien.soDT }}{% endif %}</span>
+                            {% if co_the_chinh_sua %}
+                            <form method="post"
+                                  action="/kyThuatVien/xoa-ktv/{{ psc_dang_chon.id }}/{{ pc.kyThuatVien_id }}"
+                                  class="d-inline m-0 p-0 flex-shrink-0">
+                                <input type="hidden" name="kw" value="{{ kw }}">
+                                <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                                <input type="hidden" name="ngay" value="{{ ngay }}">
+                                <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                                <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+                                <button type="submit"
+                                        class="btn-close btn-close-white"
+                                        style="font-size: 0.65rem;"
+                                        title="Gỡ KTV hỗ trợ"></button>
+                            </form>
+                            {% endif %}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Form thêm KTV phụ -->
+                <div class="col-12 col-lg-5">
+                    {% if co_the_chinh_sua %}
+                    {% if ds_ktv_kha_dung %}
+                    <form method="post"
+                          action="/kyThuatVien/them-ktv/{{ psc_dang_chon.id }}"
+                          class="d-flex gap-2">
+                        <input type="hidden" name="kw" value="{{ kw }}">
+                        <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                        <input type="hidden" name="ngay" value="{{ ngay }}">
+                        <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                        <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+                        <select name="ktv_id" class="form-select form-select-sm" required>
+                            <option value="">-- Chọn KTV hỗ trợ --</option>
+                            {% for ktv in ds_ktv_kha_dung %}
+                            <option value="{{ ktv.id }}">{{ ktv.hoTenND }} - {{ ktv.soDT }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit"
+                                class="btn btn-sm btn-outline-primary fw-semibold text-nowrap"
+                                style="color: #45688e; border-color: #45688e;">
+                            <i class="bi bi-plus-lg me-1"></i>Thêm KTV hỗ trợ
+                        </button>
+                    </form>
+                    {% else %}
+                    <div class="text-muted small text-lg-end">
+                        Tất cả kỹ thuật viên đang hoạt động đã được phân công vào phiếu này.
+                    </div>
+                    {% endif %}
+                    {% else %}
+                    <div class="text-muted small text-lg-end">
+                        Phiếu đã chốt, không thể thay đổi nhân sự.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2.3. Chi tiết sửa chữa và Báo giá dự kiến -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
+             style="background-color: #93b0d0;">
+            <span class="fw-bold">
+                <i class="bi bi-tools me-1"></i>Chi tiết sửa chữa và Báo giá dự kiến
+            </span>
+            <span class="small fw-semibold">Chẩn đoán và Lập báo giá dự kiến</span>
+        </div>
+
+        <div class="card-body p-4">
+            <!-- Form thêm hạng mục và linh kiện -->
+            {% if co_the_chinh_sua %}
+            <div class="p-3 rounded bg-light border mb-4">
+                <div class="fw-bold small mb-3" style="color: #45688e;">
+                    <i class="bi bi-plus-square me-1"></i>Thêm hạng mục và linh kiện vào báo giá
+                </div>
+
+                <form method="post"
+                      action="/kyThuatVien/them-chi-tiet/{{ psc_dang_chon.id }}"
+                      class="row g-3 align-items-end">
+                    <input type="hidden" name="kw" value="{{ kw }}">
+                    <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                    <input type="hidden" name="ngay" value="{{ ngay }}">
+                    <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                    <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+
+                    <div class="col-12 col-md-5">
+                        <label for="hang_muc_id" class="form-label fw-semibold small mb-1">
+                            Hạng mục sửa chữa <span class="text-danger">(*)</span>
+                        </label>
+                        <select id="hang_muc_id" name="hang_muc_id" class="form-select form-select-sm" required>
+                            <option value="">-- Chọn hạng mục sửa chữa --</option>
+                            {% for hm in ds_hang_muc %}
+                            <option value="{{ hm.id }}">
+                                {{ hm.tenHM }} — {{ "{:,.0f}".format(hm.tienCong).replace(',','.') }} VND
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label for="linh_kien_id" class="form-label fw-semibold small mb-1">
+                            Linh kiện sửa chữa
+                        </label>
+                        <select id="linh_kien_id" name="linh_kien_id" class="form-select form-select-sm">
+                            <option value="">-- Không sử dụng linh kiện --</option>
+                            {% for lk in ds_linh_kien %}
+                            <option value="{{ lk.id }}"
+                                    data-ton="{{ lk.soLuongTonKho }}"
+                                    {% if lk.soLuongTonKho <= 0 or lk.trangThai == 'Hết hàng' %}disabled{% endif %}>
+                                {{ lk.tenLK }} — {{ "{:,.0f}".format(lk.giaNiemYet).replace(',','.') }} VND (Tồn: {{ lk.soLuongTonKho }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-6 col-md-2">
+                        <label for="so_luong" class="form-label fw-semibold small mb-1">
+                            Số lượng
+                        </label>
+                        <input type="number"
+                               id="so_luong"
+                               name="so_luong"
+                               class="form-control form-control-sm"
+                               min="0"
+                               value="0">
+                    </div>
+
+                    <div class="col-6 col-md-1 d-grid">
+                        <button type="submit"
+                                class="btn btn-sm text-white fw-bold"
+                                style="background-color: #45688e; border-color: #45688e;">
+                            Thêm
+                        </button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
+
+            <!-- Bảng chi tiết hạng mục & linh kiện đã thêm -->
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle mb-3">
+                    <thead class="table-light text-center small">
+                    <tr>
+                        <th style="width: 5%;">STT</th>
+                        <th style="width: 24%;">Hạng mục</th>
+                        <th style="width: 14%;">Đơn giá hạng mục</th>
+                        <th style="width: 22%;">Linh kiện</th>
+                        <th style="width: 13%;">Đơn giá linh kiện</th>
+                        <th style="width: 8%;">Số lượng linh kiện</th>
+                        <th style="width: 10%;">Thành tiền</th>
+                        <th style="width: 4%;">Xóa</th>
+                    </tr>
+                    </thead>
+                    <tbody class="small">
+                    {% if ds_chi_tiet %}
+                    {% for ct in ds_chi_tiet %}
+                    <tr>
+                        <td class="text-center fw-semibold">{{ loop.index }}</td>
+                        <td class="fw-semibold">{{ ct.hangMuc.tenHM }}</td>
+                        <td class="text-end">{{ "{:,.0f}".format(ct.donGiaHMThucTe or 0).replace(',','.') }}</td>
+                        <td>{{ ct.linhKien.tenLK if ct.linhKien else 'Không' }}</td>
+                        <td class="text-end">{{ "{:,.0f}".format(ct.donGiaLKThucTe or 0).replace(',','.') }}</td>
+                        <td class="text-center">{{ ct.soLuongLKSuDung or 0 }}</td>
+                        <td class="text-end fw-bold" style="color: #45688e;">
+                            {{ "{:,.0f}".format(ct.thanhTien).replace(',','.') }}
+                        </td>
+                        <td class="text-center">
+                            {% if co_the_chinh_sua %}
+                            <form method="post"
+                                  action="/kyThuatVien/xoa-chi-tiet/{{ psc_dang_chon.id }}/{{ ct.id }}"
+                                  class="d-inline m-0">
+                                <input type="hidden" name="kw" value="{{ kw }}">
+                                <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                                <input type="hidden" name="ngay" value="{{ ngay }}">
+                                <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                                <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+                                <button type="submit"
+                                        class="btn btn-sm btn-outline-danger py-0 px-1"
+                                        title="Xóa dòng này">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            Chưa có hạng mục hoặc linh kiện nào được thêm vào phiếu sửa chữa này.
+                        </td>
+                    </tr>
+                    {% endif %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Tổng giá dự kiến -->
+            <div class="text-end fw-bold fs-6 mb-4">
+                Tổng giá dự kiến (Không bao gồm thuế VAT):
+                <span class="text-danger ms-1">{{ "{:,.0f}".format(tong_du_kien or 0).replace(',','.') }} VND</span>
+            </div>
+
+            <!-- Thanh nút hành động cuối phiếu -->
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 pt-3 border-top">
+                <!-- Nút Hủy sửa chữa -->
+                <div>
+                    {% if psc_dang_chon.trangThai == 'Đang kiểm tra' %}
+                    <button type="button"
+                            class="btn btn-outline-danger fw-bold px-4"
+                            data-bs-toggle="modal"
+                            data-bs-target="#confirmCancelPscModal">
+                        <i class="bi bi-x-circle me-1"></i>Hủy sửa chữa
+                    </button>
+                    {% else %}
+                    <button type="button"
+                            class="btn btn-outline-secondary fw-bold px-4"
+                            disabled>
+                        <i class="bi bi-x-circle me-1"></i>Hủy sửa chữa
+                    </button>
+                    {% endif %}
+                    <div class="text-danger small fw-semibold mt-1">
+                        Lưu ý: Chỉ hủy được khi phiếu ở trạng thái "Đang kiểm tra"
+                    </div>
+                </div>
+
+                <!-- Nút chuyển trạng thái tiếp theo -->
+                <div>
+                    {% if psc_dang_chon.trangThai == 'Đang kiểm tra' %}
+                    <form method="post" action="/kyThuatVien/bat-dau-sua/{{ psc_dang_chon.id }}">
+                        <input type="hidden" name="kw" value="{{ kw }}">
+                        <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                        <input type="hidden" name="ngay" value="{{ ngay }}">
+                        <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                        <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+                        <button type="submit"
+                                class="btn text-white fw-bold px-4"
+                                style="background-color: #45688e; border-color: #45688e;">
+                            <i class="bi bi-play-circle me-1"></i>Lưu và bắt đầu sửa chữa
+                        </button>
+                    </form>
+                    {% elif psc_dang_chon.trangThai == 'Đang sửa chữa' %}
+                    <button type="button"
+                            class="btn btn-success fw-bold px-4"
+                            data-bs-toggle="modal"
+                            data-bs-target="#confirmCompletePscModal">
+                        <i class="bi bi-check-circle me-1"></i>Hoàn thành sửa chữa
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal xác nhận Hủy sửa chữa (Bootstrap thuần, không cần JS) -->
+    {% if psc_dang_chon.trangThai == 'Đang kiểm tra' %}
+    <div class="modal fade" id="confirmCancelPscModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                    <h5 class="modal-title fw-bold">Xác nhận hủy phiếu sửa chữa</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="/kyThuatVien/huy-sua-chua/{{ psc_dang_chon.id }}">
+                    <input type="hidden" name="kw" value="{{ kw }}">
+                    <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                    <input type="hidden" name="ngay" value="{{ ngay }}">
+                    <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                    <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+                    <div class="modal-body">
+                        <p class="mb-2">
+                            Bạn có chắc chắn muốn hủy phiếu sửa chữa
+                            <strong style="color: #45688e;">PSC{{ psc_dang_chon.id }}</strong>
+                            (xe <strong>{{ psc_dang_chon.phieuTiepNhan.xe.bienSo }}</strong>) không?
+                        </p>
+                        <p class="text-muted small mb-0">
+                            Các linh kiện đã thêm (nếu có) sẽ được hoàn lại tồn kho và phiếu tiếp nhận sẽ chuyển sang
+                            trạng thái <strong>Đã hủy</strong>.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-danger fw-semibold">Xác nhận hủy</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Modal xác nhận Hoàn thành sửa chữa -->
+    {% if psc_dang_chon.trangThai == 'Đang sửa chữa' %}
+    <div class="modal fade" id="confirmCompletePscModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                    <h5 class="modal-title fw-bold">Xác nhận hoàn thành sửa chữa</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="/kyThuatVien/hoan-thanh/{{ psc_dang_chon.id }}">
+                    <input type="hidden" name="kw" value="{{ kw }}">
+                    <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                    <input type="hidden" name="ngay" value="{{ ngay }}">
+                    <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                    <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+                    <div class="modal-body">
+                        <p class="mb-2">
+                            Xác nhận xe <strong>{{ psc_dang_chon.phieuTiepNhan.xe.bienSo }}</strong>
+                            (phiếu <strong style="color: #45688e;">PSC{{ psc_dang_chon.id }}</strong>) đã hoàn
+                            thành sửa chữa?
+                        </p>
+                        <p class="text-muted small mb-0">
+                            Sau khi xác nhận, phiếu sẽ chuyển sang trạng thái <strong>Đã sửa xong</strong> (phiếu tiếp
+                            nhận sang <strong>Hoàn thành</strong>), gửi sang bộ phận Thu ngân để lập hóa đơn thanh toán
+                            và không thể chỉnh sửa thêm.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-success fw-semibold">Xác nhận hoàn thành</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <!-- Trạng thái khi chưa có phiếu nào đang mở -->
+    <div class="card shadow-sm border-dashed">
+        <div class="card-body text-center text-muted py-5">
+            <i class="bi bi-wrench-adjustable-circle fs-1 d-block mb-2" style="color: #93b0d0;"></i>
+            <h6 class="fw-bold text-dark">Chưa chọn phiếu sửa chữa nào</h6>
+            <p class="small mb-0">
+                Vui lòng bấm <strong>Nhận sửa chữa</strong> ở danh sách xe đang chờ hoặc chọn một phiếu sửa chữa ở danh
+                sách phía trên để bắt đầu làm việc.
+            </p>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal xác nhận Nhận sửa chữa cho từng Phiếu chờ (Bootstrap thuần, không cần JS) -->
+{% for ptn in ds_phieu_cho %}
+<div class="modal fade" id="confirmReceiveModal-{{ ptn.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-clipboard2-check me-2"></i>Xác nhận nhận sửa chữa (PTN #{{ ptn.id }})
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Đóng"></button>
+            </div>
+
+            <form method="post" action="/kyThuatVien/nhan-sua-chua/{{ ptn.id }}">
+                <input type="hidden" name="psc_id" value="{{ psc_dang_chon.id if psc_dang_chon else '' }}">
+                <input type="hidden" name="kw" value="{{ kw }}">
+                <input type="hidden" name="trang_thai" value="{{ trang_thai }}">
+                <input type="hidden" name="ngay" value="{{ ngay }}">
+                <input type="hidden" name="page_ptn" value="{{ current_page_ptn }}">
+                <input type="hidden" name="page_psc" value="{{ current_page_psc }}">
+
+                <div class="modal-body">
+                    <p class="mb-3">
+                        Bạn có chắc chắn muốn nhận sửa chữa chiếc xe này và lập phiếu sửa chữa mới không?
+                    </p>
+
+                    <div class="p-3 rounded bg-light border small">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <div class="text-muted">Biển số xe</div>
+                                <div class="fw-bold fs-6" style="color: #45688e;">{{ ptn.xe.bienSo }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted">Loại xe</div>
+                                <div class="fw-semibold">{{ ptn.xe.loaiXe }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted">Khách hàng</div>
+                                <div class="fw-semibold">{{ ptn.xe.khachHang.hoTenND }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted">Số điện thoại</div>
+                                <div class="fw-semibold">{{ ptn.xe.khachHang.soDT }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted">Thời gian tiếp nhận</div>
+                                <div class="fw-semibold">{{ ptn.ngayNhan.strftime('%H:%M %d/%m/%Y') if ptn.ngayNhan else '' }}</div>
+                            </div>
+                            <div class="col-12 mt-2">
+                                <div class="text-muted mb-1">Mô tả lỗi / Tình trạng xe</div>
+                                <div class="p-2 rounded bg-white border" style="white-space: pre-wrap;">{{ ptn.loiMoTa }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="text-muted small mt-2 mb-0">
+                        Sau khi xác nhận, phiếu tiếp nhận sẽ chuyển sang <strong>Đang xử lý</strong> và tạo phiếu sửa
+                        chữa ở trạng thái <strong>Đang kiểm tra</strong>.
+                    </p>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-danger fw-semibold" data-bs-dismiss="modal">
+                        Hủy
+                    </button>
+                    <button type="submit"
+                            class="btn text-white fw-bold"
+                            style="background-color: #45688e; border-color: #45688e;">
+                        <i class="bi bi-check2-circle me-1"></i>Xác nhận nhận phiếu
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<script src="{{ url_for('static', filename='js/kyThuatVien.js') }}"></script>
 {% endblock %}
