@@ -5,7 +5,8 @@ from sqlalchemy.exc import IntegrityError
 from N5_QLSuaXeApp.model import (
     HangMuc, LinhKien, TaiKhoan, NguoiDung,
     Xe, PhieuTiepNhan, QuyDinh, TrangThaiPhieuTiepNhan, PhieuSuaChua, TrangThaiPhieuSuaChua,
-    VaiTroPhanCong, PhanCongSuaChua, TaiKhoanRole, TrangThaiTaiKhoan, ChiTietSuaChua
+    VaiTroPhanCong, PhanCongSuaChua, TaiKhoanRole, TrangThaiTaiKhoan, ChiTietSuaChua,
+    HoaDonThanhToan, PhuongThucThanhToan
 )
 
 from N5_QLSuaXeApp import app, db
@@ -14,7 +15,7 @@ from sqlalchemy import func, or_
 
 from datetime import datetime, date, timedelta
 
-import hashlib, re, cloudinary.uploader
+import hashlib, hmac, json, re, urllib.parse, urllib.request, cloudinary.uploader
 
 
 def load_hangMucs(kw_hm=None):
@@ -867,3 +868,345 @@ def stats_ty_le_loai_xe(tu_ngay=None, den_ngay=None, trang=1):
         'total_pages': tong_trang
     }
     return tn_tong, ds_phieu_tiep_nhan, phan_trang
+
+
+# ==================== NGHIỆP VỤ THANH TOÁN THU NGÂN (UC04) ====================
+
+def get_ty_le_vat_hien_hanh():
+    # Quy định có thể lưu 0.1 (10%) hoặc 10 (10%) -> chuẩn hóa về tỷ lệ thập phân 0.1
+    quyDinh = get_quy_dinh_hien_hanh()
+    if not quyDinh or quyDinh.thueVAT is None:
+        return 0.1
+    return (quyDinh.thueVAT / 100.0) if quyDinh.thueVAT > 1 else float(quyDinh.thueVAT)
+
+
+def tinh_chi_phi_phieu_sua_chua(phieuSuaChua, tyLeVAT=None):
+    if tyLeVAT is None:
+        tyLeVAT = get_ty_le_vat_hien_hanh()
+
+    tongTienCong = float(phieuSuaChua.tinhTongTienCong() or 0)
+    tongTienLinhKien = float(phieuSuaChua.tinhTongTienLinhKien() or 0)
+    tamTinh = tongTienCong + tongTienLinhKien
+    tienVAT = round(tamTinh * tyLeVAT)
+    tongThanhToan = round(tamTinh + tienVAT)
+    thueVatPhanTram = round(tyLeVAT * 100, 2)
+    if thueVatPhanTram.is_integer():
+        thueVatPhanTram = int(thueVatPhanTram)
+
+    return {
+        'tong_tien_cong': tongTienCong,
+        'tong_tien_linh_kien': tongTienLinhKien,
+        'tam_tinh': tamTinh,
+        'ty_le_vat': tyLeVAT,
+        'thue_vat_phan_tram': thueVatPhanTram,
+        'tien_vat': tienVAT,
+        'tong_thanh_toan': tongThanhToan
+    }
+
+
+def get_ds_psc_cho_thanh_toan(tuKhoa=None):
+    # B1: Lấy các phiếu sửa chữa ở trạng thái Đã sửa xong và chưa có hóa đơn
+    query = (
+        PhieuSuaChua.query
+        .join(PhieuTiepNhan, PhieuSuaChua.phieuTiepNhan_id == PhieuTiepNhan.id)
+        .join(Xe, PhieuTiepNhan.xe_id == Xe.id)
+        .join(NguoiDung, Xe.khachHang_id == NguoiDung.id)
+        .outerjoin(HoaDonThanhToan, HoaDonThanhToan.phieuSuaChua_id == PhieuSuaChua.id)
+        .filter(
+            PhieuSuaChua.trangThai == TrangThaiPhieuSuaChua.DA_SUA_XONG.value,
+            HoaDonThanhToan.id.is_(None)
+        )
+    )
+
+    if tuKhoa and tuKhoa.strip():
+        tuKhoaChuan = tuKhoa.strip()
+        tuKhoaBienSo = clean_bien_so_key(tuKhoaChuan)
+        dieuKien = [
+            Xe.bienSo.contains(tuKhoaChuan),
+            NguoiDung.hoTenND.contains(tuKhoaChuan),
+            NguoiDung.soDT.contains(tuKhoaChuan)
+        ]
+        if tuKhoaBienSo:
+            dieuKien.append(chuan_hoa_cot_bien_so_db().contains(tuKhoaBienSo))
+        matchPsc = re.match(r'^PSC0*(\d+)$', tuKhoaChuan.upper())
+        if matchPsc:
+            dieuKien.append(PhieuSuaChua.id == int(matchPsc.group(1)))
+        elif tuKhoaChuan.isdigit():
+            dieuKien.append(PhieuSuaChua.id == int(tuKhoaChuan))
+        query = query.filter(or_(*dieuKien))
+
+    danhSachPsc = query.order_by(PhieuSuaChua.id.desc()).all()
+    tyLeVAT = get_ty_le_vat_hien_hanh()
+    for phieuSuaChua in danhSachPsc:
+        chiPhi = tinh_chi_phi_phieu_sua_chua(phieuSuaChua, tyLeVAT=tyLeVAT)
+        phieuSuaChua.tongPhaiThanhToan = chiPhi['tong_thanh_toan']
+    return danhSachPsc
+
+
+def get_ds_hoa_don(tuKhoa=None):
+    query = (
+        HoaDonThanhToan.query
+        .join(PhieuSuaChua, HoaDonThanhToan.phieuSuaChua_id == PhieuSuaChua.id)
+        .join(PhieuTiepNhan, PhieuSuaChua.phieuTiepNhan_id == PhieuTiepNhan.id)
+        .join(Xe, PhieuTiepNhan.xe_id == Xe.id)
+        .join(NguoiDung, Xe.khachHang_id == NguoiDung.id)
+    )
+
+    if tuKhoa and tuKhoa.strip():
+        tuKhoaChuan = tuKhoa.strip()
+        tuKhoaBienSo = clean_bien_so_key(tuKhoaChuan)
+        dieuKien = [
+            Xe.bienSo.contains(tuKhoaChuan),
+            NguoiDung.hoTenND.contains(tuKhoaChuan),
+            NguoiDung.soDT.contains(tuKhoaChuan),
+            HoaDonThanhToan.maGD.contains(tuKhoaChuan)
+        ]
+        if tuKhoaBienSo:
+            dieuKien.append(chuan_hoa_cot_bien_so_db().contains(tuKhoaBienSo))
+        matchHd = re.match(r'^HD0*(\d+)$', tuKhoaChuan.upper())
+        matchPsc = re.match(r'^PSC0*(\d+)$', tuKhoaChuan.upper())
+        if matchHd:
+            dieuKien.append(HoaDonThanhToan.id == int(matchHd.group(1)))
+        elif matchPsc:
+            dieuKien.append(PhieuSuaChua.id == int(matchPsc.group(1)))
+        elif tuKhoaChuan.isdigit():
+            soTim = int(tuKhoaChuan)
+            dieuKien.append(HoaDonThanhToan.id == soTim)
+            dieuKien.append(PhieuSuaChua.id == soTim)
+        query = query.filter(or_(*dieuKien))
+
+    return query.order_by(HoaDonThanhToan.ngayThanhToan.desc(), HoaDonThanhToan.id.desc()).all()
+
+
+def get_hoa_don_by_id(hoaDonId):
+    return HoaDonThanhToan.query.get(int(hoaDonId))
+
+
+def tao_url_vietqr(soTien, noiDung):
+    bankId = app.config.get('BANK_ID', 'VCB')
+    soTaiKhoan = app.config.get('BANK_ACCOUNT_NO', '1029384756')
+    tenTaiKhoan = app.config.get('BANK_ACCOUNT_NAME', 'TRUNG TAM SUA XE CHEN HAO')
+    params = urllib.parse.urlencode({
+        'amount': int(round(soTien or 0)),
+        'addInfo': noiDung,
+        'accountName': tenTaiKhoan
+    })
+    return f"https://img.vietqr.io/image/{bankId}-{soTaiKhoan}-compact2.png?{params}"
+
+
+def tao_yeu_cau_cong_thanh_toan(phieuSuaChua, tongThanhToan, phuongThuc, returnUrl, clientIp='127.0.0.1'):
+    """
+    Kết hợp PA 1 (VNPay / MoMo Sandbox) + PA 3 (Mock Gateway fallback):
+    - Nếu PAYMENT_MODE là 'vnpay' hoặc 'momo' và đã có khóa sandbox: tạo URL cổng thật.
+    - Nếu chưa có khóa hoặc gọi API sandbox lỗi: tự động fallback sang cổng mô phỏng nội bộ ('mock').
+    """
+    mode = (app.config.get('PAYMENT_MODE') or 'mock').strip().lower()
+    soTienInt = int(round(tongThanhToan or 0))
+    bienSo = phieuSuaChua.phieuTiepNhan.xe.bienSo
+    noiDung = f"TT PSC{phieuSuaChua.id:03d} {bienSo}"
+    maThamChieu = f"PSC{phieuSuaChua.id}_{int(datetime.now().timestamp())}"
+
+    # 1. VNPay Sandbox (HMAC-SHA512 bằng thư viện chuẩn Python)
+    if mode == 'vnpay' or (phuongThuc == PhuongThucThanhToan.VNPAY.value and app.config.get('VNPAY_TMN_CODE')):
+        tmnCode = (app.config.get('VNPAY_TMN_CODE') or '').strip()
+        hashSecret = (app.config.get('VNPAY_HASH_SECRET') or '').strip()
+        vnpUrl = app.config.get('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html')
+        if tmnCode and hashSecret:
+            vnpParams = {
+                'vnp_Version': '2.1.0',
+                'vnp_Command': 'pay',
+                'vnp_TmnCode': tmnCode,
+                'vnp_Amount': str(soTienInt * 100),
+                'vnp_CurrCode': 'VND',
+                'vnp_TxnRef': maThamChieu,
+                'vnp_OrderInfo': noiDung,
+                'vnp_OrderType': 'other',
+                'vnp_Locale': 'vn',
+                'vnp_ReturnUrl': returnUrl,
+                'vnp_IpAddr': clientIp or '127.0.0.1',
+                'vnp_CreateDate': datetime.now().strftime('%Y%m%d%H%M%S')
+            }
+            sortedItems = sorted(vnpParams.items())
+            hashData = '&'.join(f"{k}={urllib.parse.quote_plus(str(v))}" for k, v in sortedItems)
+            secureHash = hmac.new(hashSecret.encode('utf-8'), hashData.encode('utf-8'), hashlib.sha512).hexdigest()
+            return 'vnpay', f"{vnpUrl}?{hashData}&vnp_SecureHash={secureHash}"
+
+    # 2. MoMo Sandbox (HMAC-SHA256 bằng thư viện chuẩn Python)
+    if mode == 'momo' or (phuongThuc == PhuongThucThanhToan.MOMO.value and app.config.get('MOMO_PARTNER_CODE')):
+        partnerCode = (app.config.get('MOMO_PARTNER_CODE') or '').strip()
+        accessKey = (app.config.get('MOMO_ACCESS_KEY') or '').strip()
+        secretKey = (app.config.get('MOMO_SECRET_KEY') or '').strip()
+        endpoint = app.config.get('MOMO_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/create')
+        if partnerCode and accessKey and secretKey:
+            requestId = maThamChieu
+            orderId = maThamChieu
+            extraData = ''
+            requestType = 'captureWallet'
+            rawSignature = (
+                f"accessKey={accessKey}&amount={soTienInt}&extraData={extraData}"
+                f"&ipnUrl={returnUrl}&orderId={orderId}&orderInfo={noiDung}"
+                f"&partnerCode={partnerCode}&redirectUrl={returnUrl}"
+                f"&requestId={requestId}&requestType={requestType}"
+            )
+            signature = hmac.new(secretKey.encode('utf-8'), rawSignature.encode('utf-8'), hashlib.sha256).hexdigest()
+            payload = {
+                'partnerCode': partnerCode,
+                'accessKey': accessKey,
+                'requestId': requestId,
+                'amount': str(soTienInt),
+                'orderId': orderId,
+                'orderInfo': noiDung,
+                'redirectUrl': returnUrl,
+                'ipnUrl': returnUrl,
+                'extraData': extraData,
+                'requestType': requestType,
+                'signature': signature,
+                'lang': 'vi'
+            }
+            try:
+                req = urllib.request.Request(
+                    endpoint,
+                    data=json.dumps(payload).encode('utf-8'),
+                    headers={'Content-Type': 'application/json'}
+                )
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    ketQua = json.loads(resp.read().decode('utf-8'))
+                    if ketQua.get('resultCode') == 0 and ketQua.get('payUrl'):
+                        return 'momo', ketQua['payUrl']
+            except Exception:
+                pass
+
+    # 3. Fallback mặc định: Cổng thanh toán mô phỏng nội bộ (chạy ổn định 100% không phụ thuộc mạng)
+    return 'mock', None
+
+
+def xac_thuc_chu_ky_vnpay(argsDict):
+    hashSecret = (app.config.get('VNPAY_HASH_SECRET') or '').strip()
+    receivedHash = argsDict.get('vnp_SecureHash', '')
+    if not hashSecret or not receivedHash:
+        return False
+    filtered = {
+        k: v for k, v in argsDict.items()
+        if k.startswith('vnp_') and k not in ('vnp_SecureHash', 'vnp_SecureHashType')
+    }
+    hashData = '&'.join(f"{k}={urllib.parse.quote_plus(str(v))}" for k, v in sorted(filtered.items()))
+    expectedHash = hmac.new(hashSecret.encode('utf-8'), hashData.encode('utf-8'), hashlib.sha512).hexdigest()
+    return hmac.compare_digest(expectedHash.lower(), receivedHash.lower())
+
+
+def lap_hoa_don_thanh_toan(phieuSuaChuaId, phuongThuc, thuNganId=None, maGiaoDich=None, tienKhachDua=None):
+    # B1.1: Kiểm tra phiếu sửa chữa tồn tại, đang ở trạng thái Đã sửa xong và chưa thanh toán
+    phieuSuaChua = PhieuSuaChua.query.get(int(phieuSuaChuaId))
+    if not phieuSuaChua:
+        return False, None, 'Không tìm thấy phiếu sửa chữa!'
+    if phieuSuaChua.hoaDonThanhToan is not None or phieuSuaChua.trangThai == TrangThaiPhieuSuaChua.DA_THANH_TOAN.value:
+        return False, None, f'Phiếu PSC{phieuSuaChua.id:03d} đã được thanh toán trước đó!'
+    if phieuSuaChua.trangThai != TrangThaiPhieuSuaChua.DA_SUA_XONG.value:
+        return False, None, 'Phiếu sửa chữa chưa ở trạng thái Đã sửa xong, không thể lập hóa đơn!'
+
+    # B3: Tính tổng chi phí kèm VAT theo quy định hiện hành
+    chiPhi = tinh_chi_phi_phieu_sua_chua(phieuSuaChua)
+    tongThanhToan = chiPhi['tong_thanh_toan']
+
+    # Kiểm tra đủ tiền nếu thanh toán trực tiếp bằng tiền mặt (B4)
+    if phuongThuc == PhuongThucThanhToan.TIEN_MAT.value and tienKhachDua is not None:
+        if float(tienKhachDua) < tongThanhToan:
+            return False, None, 'Số tiền khách đưa chưa đủ để thanh toán hóa đơn!'
+
+    # B5: Lưu hóa đơn thanh toán và cập nhật trạng thái phiếu sửa chữa thành Đã thanh toán
+    hoaDon = HoaDonThanhToan(
+        phuongThucThanhToan=phuongThuc,
+        ngayThanhToan=datetime.now(),
+        thueVAT=chiPhi['ty_le_vat'],
+        tongTienCong=chiPhi['tong_tien_cong'],
+        tongTienLinhKien=chiPhi['tong_tien_linh_kien'],
+        tienVAT=chiPhi['tien_vat'],
+        tongTien=tongThanhToan,
+        maGD=maGiaoDich,
+        phieuSuaChua_id=phieuSuaChua.id,
+        thuNgan_id=thuNganId
+    )
+    phieuSuaChua.capNhatTrangThai(TrangThaiPhieuSuaChua.DA_THANH_TOAN.value)
+    if phieuSuaChua.phieuTiepNhan:
+        phieuSuaChua.phieuTiepNhan.capNhatTrangThai(TrangThaiPhieuTiepNhan.HOAN_THANH.value)
+
+    db.session.add(hoaDon)
+    db.session.commit()
+    return True, hoaDon, f'Thanh toán thành công! Đã lập hóa đơn HD{hoaDon.id:03d} cho phiếu PSC{phieuSuaChua.id:03d}.'
+
+
+def stats_doanh_thu(tu_ngay=None, den_ngay=None, ky='thang'):
+    # Task 2: Thống kê doanh thu theo ngày / tháng / năm từ bảng HoaDonThanhToan cho Chart.js
+    start, end = _parse_date_range(tu_ngay, den_ngay)
+
+    query = HoaDonThanhToan.query
+    if start:
+        query = query.filter(HoaDonThanhToan.ngayThanhToan >= start)
+    if end:
+        query = query.filter(HoaDonThanhToan.ngayThanhToan < end)
+
+    danhSachHoaDon = query.order_by(HoaDonThanhToan.ngayThanhToan.asc()).all()
+
+    nhomDoanhThu = {}
+    tongTienCongAll = 0.0
+    tongTienLinhKienAll = 0.0
+    tongVatAll = 0.0
+    tongDoanhThuAll = 0.0
+
+    for hoaDon in danhSachHoaDon:
+        ngayTT = hoaDon.ngayThanhToan
+        if not ngayTT:
+            continue
+
+        if ky == 'ngay':
+            sortKey = ngayTT.strftime('%Y-%m-%d')
+            label = ngayTT.strftime('%d/%m/%Y')
+        elif ky == 'nam':
+            sortKey = ngayTT.strftime('%Y')
+            label = f"Năm {ngayTT.strftime('%Y')}"
+        else:
+            sortKey = ngayTT.strftime('%Y-%m')
+            label = ngayTT.strftime('%m/%Y')
+
+        tienCong = float(hoaDon.tongTienCong or 0)
+        tienLinhKien = float(hoaDon.tongTienLinhKien or 0)
+        tienVat = float(hoaDon.tienVAT or 0)
+        tongTien = float(hoaDon.tongTien or 0)
+
+        # Dự phòng nếu bản ghi cũ chưa lưu snapshot tiền công / linh kiện
+        if tienCong == 0 and tienLinhKien == 0 and hoaDon.phieuSuaChua:
+            tienCong = float(hoaDon.phieuSuaChua.tinhTongTienCong() or 0)
+            tienLinhKien = float(hoaDon.phieuSuaChua.tinhTongTienLinhKien() or 0)
+            if tienVat == 0 and tongTien > (tienCong + tienLinhKien):
+                tienVat = tongTien - (tienCong + tienLinhKien)
+
+        if sortKey not in nhomDoanhThu:
+            nhomDoanhThu[sortKey] = {
+                'label': label,
+                'so_hoa_don': 0,
+                'tien_cong': 0.0,
+                'tien_linh_kien': 0.0,
+                'thue_vat': 0.0,
+                'tong_tien': 0.0
+            }
+
+        nhom = nhomDoanhThu[sortKey]
+        nhom['so_hoa_don'] += 1
+        nhom['tien_cong'] += tienCong
+        nhom['tien_linh_kien'] += tienLinhKien
+        nhom['thue_vat'] += tienVat
+        nhom['tong_tien'] += tongTien
+
+        tongTienCongAll += tienCong
+        tongTienLinhKienAll += tienLinhKien
+        tongVatAll += tienVat
+        tongDoanhThuAll += tongTien
+
+    dt_tong = {
+        'tong_doanh_thu': tongDoanhThuAll,
+        'tong_tien_cong': tongTienCongAll,
+        'tong_tien_linh_kien': tongTienLinhKienAll,
+        'tong_vat': tongVatAll
+    }
+    dt_rows = [nhomDoanhThu[k] for k in sorted(nhomDoanhThu.keys())]
+    return dt_tong, dt_rows

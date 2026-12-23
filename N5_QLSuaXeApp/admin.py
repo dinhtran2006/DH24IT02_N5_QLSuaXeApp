@@ -215,7 +215,12 @@ class StatsView(AuthenticatedBaseView):
         context = {}
 
         if loai == 'doanh-thu':
-            pass
+            ky = request.args.get('ky') or 'thang'
+            dt_tong, dt_rows = dao.stats_doanh_thu(tu_ngay, den_ngay, ky=ky)
+            context = {
+                'dt_tong': dt_tong,
+                'dt_rows': dt_rows
+            }
         elif loai == 'tiep-nhan':
             page = request.args.get('page', 1, type=int)
             tn_tong, ds_phieu_tiep_nhan, phan_trang = dao.stats_ty_le_loai_xe(tu_ngay, den_ngay, trang=page)

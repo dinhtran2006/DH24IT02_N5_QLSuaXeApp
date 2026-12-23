@@ -1,4 +1,5 @@
 from functools import wraps
+from datetime import datetime
 import math
 
 from flask import render_template, request, redirect, flash, session, url_for
@@ -8,7 +9,10 @@ from N5_QLSuaXeApp import app, dao, login
 # Login user đóng vai trò ghi nhận user vào session
 from flask_login import login_user, logout_user, login_required, current_user
 
-from N5_QLSuaXeApp.model import TaiKhoanRole, TrangThaiTaiKhoan, TrangThaiPhieuTiepNhan
+from N5_QLSuaXeApp.model import (
+    TaiKhoanRole, TrangThaiTaiKhoan, TrangThaiPhieuTiepNhan,
+    TrangThaiPhieuSuaChua, PhuongThucThanhToan
+)
 
 # Khai báo trang đăng nhập mặc định khi dùng @login_required
 login.login_view = 'login_view'
@@ -722,7 +726,277 @@ def hoan_thanh_sua_chua_process(psc_id):
 @app.route('/thuNgan')
 @role_required(TaiKhoanRole.CASHIER)
 def thuNgan_view():
-    return render_template('nguoiDung/thuNganUI.html')
+    tuKhoa = request.args.get('kw', '').strip()
+    tuKhoaPsc = request.args.get('kw_psc', '').strip()
+    pscId = request.args.get('psc_id', type=int)
+    hdId = request.args.get('hd_id', type=int)
+    moiThanhToan = request.args.get('moi_thanh_toan') == '1'
+
+    dsPscChoTT = dao.get_ds_psc_cho_thanh_toan(tuKhoa=tuKhoaPsc)
+    dsHoaDon = dao.get_ds_hoa_don(tuKhoa=tuKhoa)
+
+    pscDangChon = None
+    hdDangChon = None
+    dsChiTiet = []
+    tamTinh = 0
+    thueVat = 0
+    tienVat = 0
+    tongThanhToan = 0
+    qrUrl = None
+
+    if hdId:
+        hdDangChon = dao.get_hoa_don_by_id(hdId)
+        if not hdDangChon:
+            flash('Không tìm thấy hóa đơn thanh toán!', 'warning')
+        else:
+            pscLienQuan = hdDangChon.phieuSuaChua
+            dsChiTiet = dao.get_ds_chi_tiet_sua_chua(pscLienQuan.id) if pscLienQuan else []
+            tamTinh = (hdDangChon.tongTienCong or 0) + (hdDangChon.tongTienLinhKien or 0)
+            tyLe = hdDangChon.thueVAT or 0
+            thueVat = round((tyLe * 100) if tyLe <= 1 else tyLe, 2)
+            if isinstance(thueVat, float) and thueVat.is_integer():
+                thueVat = int(thueVat)
+            tienVat = hdDangChon.tienVAT or 0
+            tongThanhToan = hdDangChon.tongTien or 0
+    elif pscId:
+        pscTim = dao.get_phieu_sua_chua_by_id(pscId)
+        if not pscTim:
+            flash('Không tìm thấy phiếu sửa chữa!', 'warning')
+        elif pscTim.hoaDonThanhToan is not None:
+            return redirect(url_for('thuNgan_view', hd_id=pscTim.hoaDonThanhToan.id, kw=tuKhoa or None))
+        elif pscTim.trangThai != TrangThaiPhieuSuaChua.DA_SUA_XONG.value:
+            # B1.1: Phiếu chưa ở trạng thái Đã sửa xong
+            flash(f'Phiếu PSC{pscTim.id:03d} chưa ở trạng thái Đã sửa xong, không thể lập hóa đơn!', 'warning')
+        else:
+            pscDangChon = pscTim
+            dsChiTiet = dao.get_ds_chi_tiet_sua_chua(pscDangChon.id)
+            chiPhi = dao.tinh_chi_phi_phieu_sua_chua(pscDangChon)
+            tamTinh = chiPhi['tam_tinh']
+            thueVat = chiPhi['thue_vat_phan_tram']
+            tienVat = chiPhi['tien_vat']
+            tongThanhToan = chiPhi['tong_thanh_toan']
+            noiDungCk = f"TT PSC{pscDangChon.id:03d} {pscDangChon.phieuTiepNhan.xe.bienSo}"
+            qrUrl = dao.tao_url_vietqr(tongThanhToan, noiDungCk)
+
+    return render_template(
+        'nguoiDung/thuNganUI.html',
+        ds_psc_cho_tt=dsPscChoTT,
+        ds_hoa_don=dsHoaDon,
+        psc_dang_chon=pscDangChon,
+        hd_dang_chon=hdDangChon,
+        ds_chi_tiet=dsChiTiet,
+        tam_tinh=tamTinh,
+        thue_vat=thueVat,
+        tien_vat=tienVat,
+        tong_thanh_toan=tongThanhToan,
+        qr_url=qrUrl,
+        ten_ngan_hang=app.config.get('BANK_NAME', 'Vietcombank'),
+        so_tai_khoan=app.config.get('BANK_ACCOUNT_NO', '1029384756'),
+        payment_mode=app.config.get('PAYMENT_MODE', 'mock'),
+        moi_thanh_toan=moiThanhToan
+    )
+
+
+@app.route('/thuNgan/thanh-toan/<int:psc_id>', methods=['post'])
+@role_required(TaiKhoanRole.CASHIER)
+def thuNgan_thanh_toan_process(psc_id):
+    phuongThuc = request.form.get('phuong_thuc', PhuongThucThanhToan.TIEN_MAT.value).strip()
+    cheDoOnline = request.form.get('che_do_online', 'cong_thanh_toan').strip()
+
+    # 1. Thanh toán trực tiếp bằng tiền mặt (Offline - B4, B5)
+    if phuongThuc == PhuongThucThanhToan.TIEN_MAT.value:
+        tienKhachDuaRaw = request.form.get('tien_khach_dua', '').strip()
+        try:
+            tienKhachDua = float(tienKhachDuaRaw)
+        except ValueError:
+            flash('Số tiền khách đưa không hợp lệ!', 'danger')
+            return redirect(url_for('thuNgan_view', psc_id=psc_id) + '#khung-thanh-toan')
+
+        thanhCong, hoaDon, thongBao = dao.lap_hoa_don_thanh_toan(
+            phieuSuaChuaId=psc_id,
+            phuongThuc=PhuongThucThanhToan.TIEN_MAT.value,
+            thuNganId=current_user.nguoiDung_id,
+            tienKhachDua=tienKhachDua
+        )
+        flash(thongBao, 'success' if thanhCong else 'warning')
+        if thanhCong and hoaDon:
+            return redirect(url_for('thuNgan_view', hd_id=hoaDon.id, moi_thanh_toan=1) + '#khung-thanh-toan')
+        return redirect(url_for('thuNgan_view', psc_id=psc_id) + '#khung-thanh-toan')
+
+    # 2. Thanh toán trực tuyến (Chuyển khoản / MoMo / VNPay - B4.1 & B4.2)
+    phieuSuaChua = dao.get_phieu_sua_chua_by_id(psc_id)
+    if not phieuSuaChua or phieuSuaChua.trangThai != TrangThaiPhieuSuaChua.DA_SUA_XONG.value or phieuSuaChua.hoaDonThanhToan:
+        flash('Phiếu sửa chữa không tồn tại hoặc không ở trạng thái Đã sửa xong!', 'warning')
+        return redirect(url_for('thuNgan_view'))
+
+    # Nếu thu ngân xác nhận đã nhận tiền chuyển khoản qua mã QR trực tiếp tại quầy
+    if cheDoOnline == 'xac_nhan_qr':
+        maGdNhap = request.form.get('ma_gd', '').strip()
+        if not maGdNhap:
+            maGdNhap = f"CK{datetime.now().strftime('%Y%m%d%H%M%S')}P{psc_id}"
+        thanhCong, hoaDon, thongBao = dao.lap_hoa_don_thanh_toan(
+            phieuSuaChuaId=psc_id,
+            phuongThuc=phuongThuc,
+            thuNganId=current_user.nguoiDung_id,
+            maGiaoDich=maGdNhap
+        )
+        flash(thongBao, 'success' if thanhCong else 'warning')
+        if thanhCong and hoaDon:
+            return redirect(url_for('thuNgan_view', hd_id=hoaDon.id, moi_thanh_toan=1) + '#khung-thanh-toan')
+        return redirect(url_for('thuNgan_view', psc_id=psc_id) + '#khung-thanh-toan')
+
+    # Gửi yêu cầu sang Cổng thanh toán (VNPay/MoMo Sandbox hoặc Mock Gateway fallback)
+    chiPhi = dao.tinh_chi_phi_phieu_sua_chua(phieuSuaChua)
+    returnUrl = url_for('thanh_toan_callback', _external=True)
+    session['pending_payment'] = {
+        'psc_id': phieuSuaChua.id,
+        'phuong_thuc': phuongThuc,
+        'thu_ngan_id': current_user.nguoiDung_id,
+        'return_page': '/thuNgan'
+    }
+
+    loaiCong, paymentUrl = dao.tao_yeu_cau_cong_thanh_toan(
+        phieuSuaChua=phieuSuaChua,
+        tongThanhToan=chiPhi['tong_thanh_toan'],
+        phuongThuc=phuongThuc,
+        returnUrl=returnUrl,
+        clientIp=request.remote_addr or '127.0.0.1'
+    )
+    if loaiCong in ('vnpay', 'momo') and paymentUrl:
+        return redirect(paymentUrl)
+
+    return redirect(url_for('cong_thanh_toan_mock_view', psc_id=phieuSuaChua.id, phuong_thuc=phuongThuc))
+
+
+@app.route('/thanh-toan/cong-mo-phong/<int:psc_id>')
+@role_required(TaiKhoanRole.CASHIER, TaiKhoanRole.CUSTOMER)
+def cong_thanh_toan_mock_view(psc_id):
+    # Cổng thanh toán mô phỏng nội bộ (PA 3) dùng chung cho cả Thu ngân và Khách hàng online sau này
+    phieuSuaChua = dao.get_phieu_sua_chua_by_id(psc_id)
+    if not phieuSuaChua or phieuSuaChua.trangThai != TrangThaiPhieuSuaChua.DA_SUA_XONG.value or phieuSuaChua.hoaDonThanhToan:
+        flash('Phiếu sửa chữa không hợp lệ để thanh toán!', 'warning')
+        return redirect(ROLE_REDIRECTS.get(current_user.role, '/'))
+
+    # Nếu khách hàng truy cập trực tiếp, đảm bảo chỉ được xem phiếu của chính xe mình
+    if current_user.role == TaiKhoanRole.CUSTOMER:
+        if phieuSuaChua.phieuTiepNhan.xe.khachHang_id != current_user.nguoiDung_id:
+            return redirect('/khachHang')
+
+    pending = session.get('pending_payment') or {}
+    phuongThuc = request.args.get('phuong_thuc') or pending.get('phuong_thuc') or PhuongThucThanhToan.MOMO.value
+    chiPhi = dao.tinh_chi_phi_phieu_sua_chua(phieuSuaChua)
+    noiDungCk = f"TT PSC{phieuSuaChua.id:03d} {phieuSuaChua.phieuTiepNhan.xe.bienSo}"
+    qrUrl = dao.tao_url_vietqr(chiPhi['tong_thanh_toan'], noiDungCk)
+    maGdDeXuat = f"{'MOMO' if phuongThuc == 'MoMo' else 'VNP'}{datetime.now().strftime('%Y%m%d%H%M%S')}{psc_id}"
+
+    return render_template(
+        'thanhToan/congThanhToanMock.html',
+        psc=phieuSuaChua,
+        chi_phi=chiPhi,
+        phuong_thuc=phuongThuc,
+        qr_url=qrUrl,
+        noi_dung_ck=noiDungCk,
+        ma_gd_de_xuat=maGdDeXuat
+    )
+
+
+@app.route('/thanh-toan/callback')
+@login_required
+def thanh_toan_callback():
+    # Xử lý phản hồi từ VNPay Sandbox, MoMo Sandbox hoặc Mock Gateway (B4.1 & B4.2)
+    pending = session.pop('pending_payment', None) or {}
+    returnPage = pending.get('return_page') or ROLE_REDIRECTS.get(current_user.role, '/')
+    thuNganId = pending.get('thu_ngan_id') if current_user.role == TaiKhoanRole.CASHIER else None
+    pscId = pending.get('psc_id') or request.args.get('psc_id', type=int)
+    phuongThuc = pending.get('phuong_thuc') or request.args.get('phuong_thuc') or PhuongThucThanhToan.CHUYEN_KHOAN.value
+
+    gateway = request.args.get('gateway', '').strip().lower()
+    if not gateway:
+        if 'vnp_ResponseCode' in request.args:
+            gateway = 'vnpay'
+        elif 'resultCode' in request.args:
+            gateway = 'momo'
+        else:
+            gateway = 'mock'
+
+    thanhCongCong = False
+    lyDoLoi = 'Giao dịch thanh toán trực tuyến thất bại! Không lưu hóa đơn. Vui lòng thử lại hoặc chuyển sang thanh toán trực tiếp.'
+    maGiaoDich = None
+
+    if gateway == 'vnpay':
+        if dao.xac_thuc_chu_ky_vnpay(request.args) and request.args.get('vnp_ResponseCode') == '00':
+            thanhCongCong = True
+            maGiaoDich = request.args.get('vnp_TransactionNo') or request.args.get('vnp_TxnRef')
+            phuongThuc = PhuongThucThanhToan.VNPAY.value
+        else:
+            lyDoLoi = 'Cổng VNPay trả về giao dịch không thành công hoặc bị hủy! Không lưu hóa đơn. Vui lòng thử lại hoặc thanh toán tiền mặt.'
+    elif gateway == 'momo':
+        if request.args.get('resultCode') == '0':
+            thanhCongCong = True
+            maGiaoDich = request.args.get('transId') or request.args.get('orderId')
+            phuongThuc = PhuongThucThanhToan.MOMO.value
+        else:
+            lyDoLoi = 'Cổng MoMo trả về giao dịch thất bại hoặc bị hủy! Không lưu hóa đơn. Vui lòng thử lại hoặc thanh toán tiền mặt.'
+    else:
+        status = request.args.get('status', 'failed').strip().lower()
+        if status == 'success':
+            thanhCongCong = True
+            maGiaoDich = request.args.get('ma_gd') or f"GD{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        elif status == 'timeout':
+            lyDoLoi = 'Giao dịch hết thời gian chờ (timeout)! Không lưu hóa đơn. Vui lòng thử lại hoặc chuyển sang thanh toán trực tiếp bằng tiền mặt.'
+
+    # B4.2: Cổng thanh toán báo lỗi / timeout -> không lưu hóa đơn
+    if not thanhCongCong or not pscId:
+        flash(lyDoLoi, 'danger')
+        if returnPage == '/thuNgan' and pscId:
+            return redirect(url_for('thuNgan_view', psc_id=pscId) + '#khung-thanh-toan')
+        return redirect(returnPage)
+
+    # B4.1: Giao dịch thành công kèm mã giao dịch -> lưu hóa đơn & cập nhật trạng thái phiếu
+    thanhCong, hoaDon, thongBao = dao.lap_hoa_don_thanh_toan(
+        phieuSuaChuaId=pscId,
+        phuongThuc=phuongThuc,
+        thuNganId=thuNganId,
+        maGiaoDich=maGiaoDich
+    )
+    if thanhCong and hoaDon:
+        flash(f'{thongBao} (Mã giao dịch: {maGiaoDich})', 'success')
+        if returnPage == '/thuNgan':
+            return redirect(url_for('thuNgan_view', hd_id=hoaDon.id, moi_thanh_toan=1) + '#khung-thanh-toan')
+        return redirect(returnPage)
+
+    flash(thongBao, 'warning')
+    return redirect(returnPage)
+
+
+@app.route('/thuNgan/in-hoa-don/<int:hd_id>')
+@role_required(TaiKhoanRole.CASHIER, TaiKhoanRole.ADMIN, TaiKhoanRole.CUSTOMER)
+def thuNgan_in_hoa_don_view(hd_id):
+    hoaDon = dao.get_hoa_don_by_id(hd_id)
+    if not hoaDon:
+        flash('Không tìm thấy hóa đơn thanh toán!', 'warning')
+        return redirect(ROLE_REDIRECTS.get(current_user.role, '/'))
+
+    if current_user.role == TaiKhoanRole.CUSTOMER:
+        if hoaDon.phieuSuaChua.phieuTiepNhan.xe.khachHang_id != current_user.nguoiDung_id:
+            return redirect('/khachHang')
+
+    phieuSuaChua = hoaDon.phieuSuaChua
+    dsChiTiet = dao.get_ds_chi_tiet_sua_chua(phieuSuaChua.id) if phieuSuaChua else []
+    tamTinh = (hoaDon.tongTienCong or 0) + (hoaDon.tongTienLinhKien or 0)
+    tyLe = hoaDon.thueVAT or 0
+    thueVatPhanTram = round((tyLe * 100) if tyLe <= 1 else tyLe, 2)
+    if isinstance(thueVatPhanTram, float) and thueVatPhanTram.is_integer():
+        thueVatPhanTram = int(thueVatPhanTram)
+
+    return render_template(
+        'thanhToan/inHoaDon.html',
+        hd=hoaDon,
+        psc=phieuSuaChua,
+        ds_chi_tiet=dsChiTiet,
+        tam_tinh=tamTinh,
+        thue_vat=thueVatPhanTram
+    )
 
 
 @app.route('/khachHang')

@@ -7,4 +7,605 @@
 
 {% block content %}
 
+<style>
+    /* Kiểu nút chọn phương thức thanh toán đồng bộ tông xanh */
+    .payment-tab-btn {
+        color: #45688e;
+        background-color: #ffffff;
+        border: 1.5px solid #93b0d0;
+        transition: all 0.2s ease;
+    }
+    .payment-tab-btn:hover {
+        background-color: #eef4fa;
+        color: #45688e;
+    }
+    .payment-tab-btn.active {
+        background-color: #93b0d0 !important;
+        border-color: #45688e !important;
+        color: #ffffff !important;
+    }
+</style>
+
+<!-- Thông báo Flash -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+{% for category, msg in messages %}
+<div class="alert alert-{{ category }} alert-dismissible fade show py-2 text-center fw-semibold shadow-sm mb-3"
+     role="alert">
+    {{ msg }}
+    <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+</div>
+{% endfor %}
+{% endif %}
+{% endwith %}
+
+<!-- ==================== PHẦN 1: DANH SÁCH CHỜ THANH TOÁN & HÓA ĐƠN ĐÃ THANH TOÁN ==================== -->
+<div class="row g-4 mb-4">
+
+    <!-- Cột trái: Phiếu sửa chữa chờ thanh toán ("Đã sửa xong") -->
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header text-white d-flex justify-content-between align-items-center py-2"
+                 style="background-color: #93b0d0;">
+                <span class="fw-bold">
+                    <i class="bi bi-cash-coin me-1"></i>Phiếu sửa chữa chờ thanh toán ("Đã sửa xong")
+                </span>
+                <!-- Nền xanh đậm, chữ trắng -->
+                <span class="badge text-white px-2 py-1 fw-bold" style="background-color: #45688e;">
+                    Tổng cộng: {{ ds_psc_cho_tt | length }} phiếu
+                </span>
+            </div>
+
+            <!-- Thanh tìm kiếm phiếu chờ thanh toán theo biển số / mã phiếu (B1) -->
+            <div class="p-3 bg-white border-bottom">
+                <form method="get" action="/thuNgan" class="d-flex gap-2 align-items-center">
+                    <label for="kw_psc" class="fw-semibold small text-nowrap mb-0" style="color: #45688e;">
+                        Tìm kiếm:
+                    </label>
+                    <input type="text"
+                           id="kw_psc"
+                           name="kw_psc"
+                           value="{{ request.args.get('kw_psc', '') }}"
+                           class="form-control form-control-sm"
+                           placeholder="Nhập biển số xe, tên khách hàng hoặc PSC001...">
+                    {% if request.args.get('kw') %}
+                    <input type="hidden" name="kw" value="{{ request.args.get('kw') }}">
+                    {% endif %}
+                    <button type="submit"
+                            class="btn btn-sm text-white fw-semibold text-nowrap"
+                            style="background-color: #45688e; border-color: #45688e;">
+                        <i class="bi bi-search me-1"></i>Tìm
+                    </button>
+                    {% if request.args.get('kw_psc') %}
+                    <a href="{{ url_for('thuNgan_view', kw=request.args.get('kw') or None) }}"
+                       class="btn btn-sm btn-danger"
+                       title="Xóa bộ lọc">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                    {% endif %}
+                </form>
+            </div>
+
+            <div class="card-body p-3 bg-light" style="max-height: 300px; overflow-y: auto;">
+                {% if ds_psc_cho_tt %}
+                {% for psc in ds_psc_cho_tt %}
+                {% set is_selected = psc_dang_chon and not hd_dang_chon and (psc.id == psc_dang_chon.id) %}
+                <a href="{{ url_for('thuNgan_view', psc_id=psc.id, kw=request.args.get('kw') or None) }}#khung-thanh-toan"
+                   class="card text-decoration-none text-dark mb-2 shadow-sm {% if is_selected %}border-2{% else %}border{% endif %}"
+                   style="{% if is_selected %}border-color: #45688e !important; background-color: #eef4fa;{% endif %}">
+                    <div class="card-body py-2 px-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-bold" style="color: #45688e;">
+                                    PSC{{ '%03d' % psc.id }}
+                                    {% if is_selected %}
+                                    <span class="badge ms-1" style="background-color: #45688e; font-size: 0.7rem;">Đang chọn</span>
+                                    {% endif %}
+                                </div>
+                                <div class="fw-semibold small">{{ psc.phieuTiepNhan.xe.bienSo }}</div>
+                            </div>
+
+                            <div class="text-end">
+                                <div class="fw-bold text-danger">
+                                    {{ "{:,.0f}".format(psc.tongPhaiThanhToan or 0) }} đ
+                                </div>
+                                <div class="small text-muted fw-semibold">
+                                    <i class="bi bi-person me-1"></i>{{ psc.phieuTiepNhan.xe.khachHang.hoTenND }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-check2-all fs-2 d-block mb-2"></i>
+                    Hiện không có phiếu sửa chữa nào chờ thanh toán.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Cột phải: Hóa đơn đã thanh toán -->
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header text-white d-flex justify-content-between align-items-center py-2"
+                 style="background-color: #93b0d0;">
+                <span class="fw-bold">
+                    <i class="bi bi-receipt-cutoff me-1"></i>Hóa đơn đã thanh toán
+                </span>
+                <!-- Nền xanh lá, chữ trắng -->
+                <span class="badge bg-success text-white px-2 py-1 fw-bold">
+                    Tổng cộng: {{ ds_hoa_don | length }} hóa đơn
+                </span>
+            </div>
+
+            <!-- Thanh tìm kiếm hóa đơn -->
+            <div class="p-3 bg-white border-bottom">
+                <form method="get" action="/thuNgan" class="d-flex gap-2 align-items-center">
+                    <label for="kw" class="fw-semibold small text-nowrap mb-0" style="color: #45688e;">
+                        Tìm kiếm:
+                    </label>
+                    <input type="text"
+                           id="kw"
+                           name="kw"
+                           value="{{ request.args.get('kw', '') }}"
+                           class="form-control form-control-sm"
+                           placeholder="VD: 51H-4178, HD001 hoặc PSC001...">
+                    {% if hd_dang_chon %}
+                    <input type="hidden" name="hd_id" value="{{ hd_dang_chon.id }}">
+                    {% elif psc_dang_chon %}
+                    <input type="hidden" name="psc_id" value="{{ psc_dang_chon.id }}">
+                    {% endif %}
+                    <button type="submit"
+                            class="btn btn-sm text-white fw-semibold text-nowrap"
+                            style="background-color: #45688e; border-color: #45688e;">
+                        <i class="bi bi-search me-1"></i>Tìm
+                    </button>
+                    {% if request.args.get('kw') %}
+                    <a href="{{ url_for('thuNgan_view', kw_psc=request.args.get('kw_psc') or None) }}"
+                       class="btn btn-sm btn-danger"
+                       title="Xóa bộ lọc">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                    {% endif %}
+                </form>
+            </div>
+
+            <!-- Danh sách hóa đơn -->
+            <div class="card-body p-3 bg-light" style="max-height: 300px; overflow-y: auto;">
+                {% if ds_hoa_don %}
+                {% for hd in ds_hoa_don %}
+                {% set is_selected = hd_dang_chon and (hd.id == hd_dang_chon.id) %}
+                <a href="{{ url_for('thuNgan_view', hd_id=hd.id, kw=request.args.get('kw') or None) }}#khung-thanh-toan"
+                   class="card text-decoration-none text-dark mb-2 shadow-sm {% if is_selected %}border-2{% else %}border{% endif %}"
+                   style="{% if is_selected %}border-color: #198754 !important; background-color: #edf7f1;{% endif %}">
+                    <div class="card-body py-2 px-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-bold" style="color: #45688e;">
+                                    HD{{ '%03d' % hd.id }}
+                                    <span class="text-muted fw-semibold small">(PSC{{ '%03d' % hd.phieuSuaChua_id }})</span>
+                                    {% if is_selected %}
+                                    <span class="badge bg-success ms-1" style="font-size: 0.7rem;">Đang chọn</span>
+                                    {% endif %}
+                                </div>
+                                <div class="fw-semibold small">{{ hd.phieuSuaChua.phieuTiepNhan.xe.bienSo }}</div>
+                            </div>
+
+                            <div class="text-end">
+                                <div class="mb-1">
+                                    {% if hd.phuongThucThanhToan == 'Tiền mặt' %}
+                                    <span class="badge bg-warning text-dark">{{ hd.phuongThucThanhToan }}</span>
+                                    {% else %}
+                                    <span class="badge bg-info text-dark">{{ hd.phuongThucThanhToan }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="fw-bold text-success small">
+                                    {{ "{:,.0f}".format(hd.tongTien or 0) }} đ
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-receipt fs-2 d-block mb-2"></i>
+                    Chưa có hóa đơn nào phù hợp.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== PHẦN 2: KHUNG CHI TIẾT THANH TOÁN / HÓA ĐƠN ==================== -->
+<div id="khung-thanh-toan">
+    {% set psc_hien_thi = hd_dang_chon.phieuSuaChua if hd_dang_chon else psc_dang_chon %}
+
+    {% if psc_hien_thi %}
+    <div class="card shadow-sm mb-4">
+        <!-- Header khung chi tiết -->
+        <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
+             style="background-color: #45688e;">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-bold fs-6">
+                    Chi tiết thanh toán • PSC{{ '%03d' % psc_hien_thi.id }}
+                </span>
+                <span class="badge bg-white text-dark fw-bold">
+                    {{ psc_hien_thi.phieuTiepNhan.xe.bienSo }}
+                </span>
+                {% if hd_dang_chon %}
+                <span class="badge bg-success">
+                    Đã thanh toán • HD{{ '%03d' % hd_dang_chon.id }}
+                </span>
+                {% else %}
+                <span class="badge bg-warning text-dark">Chờ thanh toán</span>
+                {% endif %}
+            </div>
+            <span class="small fw-semibold opacity-75">
+                {% if hd_dang_chon %}Thông tin hóa đơn đã xuất{% else %}Kiểm tra chi phí và thanh toán{% endif %}
+            </span>
+        </div>
+
+        <div class="card-body p-4">
+            <!-- Thông tin khách hàng, xe, KTV chính -->
+            <div class="p-3 rounded bg-light border mb-4">
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <div class="text-muted small">Khách hàng</div>
+                        <div class="fw-bold">{{ psc_hien_thi.phieuTiepNhan.xe.khachHang.hoTenND }}</div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="text-muted small">Số điện thoại / Loại xe</div>
+                        <div class="fw-bold">
+                            {{ psc_hien_thi.phieuTiepNhan.xe.khachHang.soDT }}
+                            • <span class="fw-semibold">{{ psc_hien_thi.phieuTiepNhan.xe.loaiXe }}</span>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="text-muted small">KTV phụ trách chính</div>
+                        <div class="fw-bold">
+                            {{ psc_hien_thi.ktvChinh.hoTenND if psc_hien_thi.ktvChinh else 'Chưa phân công' }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bảng chi tiết hạng mục và linh kiện -->
+            <div class="table-responsive mb-3">
+                <table class="table table-bordered table-hover align-middle mb-0">
+                    <thead class="table-light text-center small">
+                    <tr>
+                        <th style="width: 6%;">STT</th>
+                        <th style="width: 24%;">Hạng mục</th>
+                        <th style="width: 14%;">Đơn giá hạng mục</th>
+                        <th style="width: 22%;">Linh kiện</th>
+                        <th style="width: 14%;">Đơn giá linh kiện</th>
+                        <th style="width: 8%;">SL linh kiện</th>
+                        <th style="width: 12%;">Thành tiền</th>
+                    </tr>
+                    </thead>
+                    <tbody class="small">
+                    {% if ds_chi_tiet %}
+                    {% for ct in ds_chi_tiet %}
+                    <tr>
+                        <td class="text-center fw-semibold">{{ loop.index }}</td>
+                        <td class="fw-semibold">{{ ct.hangMuc.tenHM }}</td>
+                        <td class="text-end">{{ "{:,.0f}".format(ct.donGiaHMThucTe or 0) }}</td>
+                        <td>{{ ct.linhKien.tenLK if ct.linhKien else 'Không' }}</td>
+                        <td class="text-end">{{ "{:,.0f}".format(ct.donGiaLKThucTe or 0) }}</td>
+                        <td class="text-center">{{ ct.soLuongLKSuDung or 0 }}</td>
+                        <td class="text-end fw-bold" style="color: #45688e;">
+                            {{ "{:,.0f}".format(ct.thanhTien) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">
+                            Không có chi tiết sửa chữa nào trong phiếu này.
+                        </td>
+                    </tr>
+                    {% endif %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Khung Tạm tính / VAT / Tổng tiền thanh toán -->
+            <div class="row justify-content-end mb-4">
+                <div class="col-12 col-md-6 col-lg-5">
+                    <div class="p-3 rounded bg-light border">
+                        <div class="d-flex justify-content-between mb-1 small">
+                            <span class="text-muted">Tạm tính:</span>
+                            <span class="fw-semibold">{{ "{:,.0f}".format(tam_tinh or 0) }} đ</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2 small">
+                            <span class="text-muted">Thuế VAT ({{ thue_vat or 0 }}%):</span>
+                            <span class="fw-semibold">{{ "{:,.0f}".format(tien_vat or 0) }} đ</span>
+                        </div>
+                        <hr class="my-2">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold fs-6">Tổng tiền thanh toán:</span>
+                            <span class="fw-bold fs-5" style="color: #45688e;">
+                                {{ "{:,.0f}".format(tong_thanh_toan or 0) }} đ
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TRƯỜNG HỢP A: CHỌN HÓA ĐƠN ĐÃ THANH TOÁN (B6 và B6.1) ==================== -->
+            {% if hd_dang_chon %}
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pt-3 border-top">
+                <div class="small text-muted">
+                    <div>
+                        <i class="bi bi-check-circle-fill text-success me-1"></i>
+                        <strong>Phương thức:</strong> {{ hd_dang_chon.phuongThucThanhToan }}
+                        {% if hd_dang_chon.maGD %}
+                        <span class="ms-2 badge bg-light text-dark border">Mã GD: {{ hd_dang_chon.maGD }}</span>
+                        {% endif %}
+                    </div>
+                    {% if hd_dang_chon.ngayThanhToan %}
+                    <div>
+                        <i class="bi bi-clock me-1"></i>
+                        <strong>Thời gian thanh toán:</strong> {{ hd_dang_chon.ngayThanhToan.strftime('%H:%M %d/%m/%Y') }}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    {% if moi_thanh_toan %}
+                    <a href="/thuNgan"
+                       class="btn btn-lg btn-outline-secondary fw-semibold px-4">
+                        <i class="bi bi-file-earmark-check me-1"></i>Chỉ lưu hóa đơn điện tử
+                    </a>
+                    {% endif %}
+                    <a href="/thuNgan/in-hoa-don/{{ hd_dang_chon.id }}"
+                       target="_blank"
+                       class="btn btn-lg fw-bold px-5 shadow-sm"
+                       style="color: #45688e; border: 2px solid #45688e; background-color: #ffffff;">
+                        <i class="bi bi-printer me-2"></i>In hóa đơn
+                    </a>
+                </div>
+            </div>
+
+            <!-- ==================== TRƯỜNG HỢP B: CHỌN PHIẾU SỬA CHỮA CHỜ THANH TOÁN (HÌNH 2 & 3) ==================== -->
+            {% else %}
+            <div class="pt-3 border-top">
+                <h6 class="fw-bold mb-3" style="color: #45688e;">
+                    <i class="bi bi-wallet2 me-1"></i>Chọn phương thức thanh toán:
+                </h6>
+
+                <!-- 2 nút chuyển tab Tiền mặt / Trực tuyến -->
+                <ul class="nav nav-pills row g-3 mb-3" id="paymentMethodTabs" role="tablist">
+                    <li class="nav-item col-12 col-md-6" role="presentation">
+                        <button class="nav-link w-100 py-2 fw-bold payment-tab-btn active"
+                                id="tab-tien-mat"
+                                data-bs-toggle="pill"
+                                data-bs-target="#pane-tien-mat"
+                                type="button"
+                                role="tab">
+                            <i class="bi bi-cash-stack me-2"></i>Tiền mặt
+                        </button>
+                    </li>
+                    <li class="nav-item col-12 col-md-6" role="presentation">
+                        <button class="nav-link w-100 py-2 fw-bold payment-tab-btn"
+                                id="tab-chuyen-khoan"
+                                data-bs-toggle="pill"
+                                data-bs-target="#pane-chuyen-khoan"
+                                type="button"
+                                role="tab">
+                            <i class="bi bi-qr-code-scan me-2"></i>Trực tuyến / Chuyển khoản
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="paymentMethodContent">
+                    <!-- TAB 1: TIỀN MẶT (HÌNH 2) -->
+                    <div class="tab-pane fade show active" id="pane-tien-mat" role="tabpanel">
+                        <form method="post" action="/thuNgan/thanh-toan/{{ psc_hien_thi.id }}">
+                            <input type="hidden" name="phuong_thuc" value="Tiền mặt">
+
+                            <div class="p-3 rounded bg-light border">
+                                <div class="row g-4 align-items-center">
+                                    <!-- Nhập tiền khách đưa + gợi ý mệnh giá -->
+                                    <div class="col-12 col-lg-6">
+                                        <label for="tien_khach_dua" class="form-label fw-bold mb-2">
+                                            Nhập số tiền khách đưa:
+                                        </label>
+                                        <div class="input-group mb-2">
+                                            <input type="number"
+                                                   id="tien_khach_dua"
+                                                   name="tien_khach_dua"
+                                                   class="form-control fw-semibold"
+                                                   min="0"
+                                                   step="1"
+                                                   placeholder="VD: {{ '{:,.0f}'.format(tong_thanh_toan or 0) }}"
+                                                   required>
+                                            <span class="input-group-text">VNĐ</span>
+                                        </div>
+
+                                        <!-- Nút chọn nhanh mệnh giá -->
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-btn"
+                                                    data-amount="{{ (tong_thanh_toan or 0) | int }}">
+                                                Đủ tiền
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-btn"
+                                                    data-amount="500000">500.000
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-btn"
+                                                    data-amount="1000000">1.000.000
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-btn"
+                                                    data-amount="2000000">2.000.000
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-btn"
+                                                    data-amount="3000000">3.000.000
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Tiền thối lại + Nút xác nhận -->
+                                    <div class="col-12 col-lg-6">
+                                        <div class="p-3 rounded bg-white border text-center mb-3">
+                                            <div class="fw-bold mb-1">Tiền thối lại cho khách</div>
+                                            <div id="tien_thoi_hien_thi" class="fw-bold fs-4 text-success">
+                                                0 đ
+                                            </div>
+                                        </div>
+
+                                        <button type="submit"
+                                                id="btn_xac_nhan_tien_mat"
+                                                class="btn text-white fw-bold w-100 py-2"
+                                                style="background-color: #45688e; border-color: #45688e;"
+                                                disabled>
+                                            <i class="bi bi-check2-circle me-1"></i>Xác nhận thanh toán
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- TAB 2: TRỰC TUYẾN / CHUYỂN KHOẢN (B4.1 và B4.2) -->
+                    <div class="tab-pane fade" id="pane-chuyen-khoan" role="tabpanel">
+                        <form method="post" action="/thuNgan/thanh-toan/{{ psc_hien_thi.id }}">
+                            <div class="p-4 rounded bg-light border">
+                                <div class="row g-4 align-items-center justify-content-center">
+                                    <!-- Mã QR động VietQR -->
+                                    <div class="col-12 col-md-4 text-center">
+                                        <div class="p-2 bg-white border rounded d-inline-block shadow-sm">
+                                            <img src="{{ qr_url }}"
+                                                 alt="Mã QR chuyển khoản"
+                                                 class="img-fluid"
+                                                 style="max-width: 195px;">
+                                        </div>
+                                        <div class="small text-muted mt-1">Quét mã VietQR tự động điền số tiền</div>
+                                    </div>
+
+                                    <!-- Thông tin tài khoản + Chọn kênh cổng thanh toán -->
+                                    <div class="col-12 col-md-6">
+                                        <div class="mb-2">
+                                            <span class="text-muted">Ngân hàng:</span>
+                                            <strong class="ms-1">{{ ten_ngan_hang or 'Vietcombank' }}</strong>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="text-muted">Số tài khoản:</span>
+                                            <strong class="ms-1">{{ so_tai_khoan or '1029384756' }}</strong>
+                                        </div>
+                                        <div class="mb-2">
+                                            <span class="text-muted">Số tiền:</span>
+                                            <strong class="ms-1 text-danger">{{ "{:,.0f}".format(tong_thanh_toan or 0) }} đ</strong>
+                                        </div>
+                                        <div class="mb-3">
+                                            <span class="text-muted">Nội dung chuyển khoản:</span>
+                                            <strong class="ms-1" style="color: #45688e;">
+                                                TT PSC{{ '%03d' % psc_hien_thi.id }} {{ psc_hien_thi.phieuTiepNhan.xe.bienSo }}
+                                            </strong>
+                                        </div>
+
+                                        <!-- Chọn kênh thanh toán trực tuyến (MoMo / VNPay / Chuyển khoản) -->
+                                        <div class="mb-3">
+                                            <label for="kenh_truc_tuyen" class="form-label fw-semibold small mb-1" style="color: #45688e;">
+                                                Kênh thanh toán trực tuyến:
+                                            </label>
+                                            <select id="kenh_truc_tuyen" name="phuong_thuc" class="form-select form-select-sm">
+                                                <option value="MoMo">Ví điện tử MoMo</option>
+                                                <option value="VNPay">Cổng thanh toán VNPay</option>
+                                                <option value="Chuyển khoản">Chuyển khoản ngân hàng</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="d-grid gap-2">
+                                            <button type="submit"
+                                                    name="che_do_online"
+                                                    value="cong_thanh_toan"
+                                                    class="btn text-white fw-bold py-2 shadow-sm"
+                                                    style="background-color: #45688e; border-color: #45688e;">
+                                                <i class="bi bi-shield-check me-1"></i>Thanh toán qua Cổng thanh toán
+                                            </button>
+                                            <button type="submit"
+                                                    name="che_do_online"
+                                                    value="xac_nhan_qr"
+                                                    class="btn fw-bold py-2"
+                                                    style="color: #45688e; border: 2px solid #45688e; background-color: #ffffff;">
+                                                <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận tiền chuyển khoản QR
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% else %}
+    <!-- Trạng thái mặc định khi chưa chọn phiếu sửa chữa hoặc hóa đơn nào -->
+    <div class="card shadow-sm border-dashed">
+        <div class="card-body text-center text-muted py-5">
+            <i class="bi bi-receipt-cutoff fs-1 d-block mb-2" style="color: #93b0d0;"></i>
+            <h6 class="fw-bold text-dark">Chưa chọn phiếu sửa chữa hoặc hóa đơn nào</h6>
+            <p class="small mb-0">
+                Vui lòng chọn một <strong>Phiếu sửa chữa chờ thanh toán</strong> để tiến hành thu tiền, hoặc chọn một
+                <strong>Hóa đơn đã thanh toán</strong> ở danh sách phía trên để xem chi tiết và in hóa đơn.
+            </p>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Script tính tiền thối lại theo thời gian thực khi thanh toán tiền mặt -->
+{% if psc_dang_chon and not hd_dang_chon %}
+<script>
+    (function () {
+        const tongTien = Number({{ (tong_thanh_toan or 0) | int }});
+        const inputKhachDua = document.getElementById('tien_khach_dua');
+        const hienThiThoi = document.getElementById('tien_thoi_hien_thi');
+        const btnXacNhan = document.getElementById('btn_xac_nhan_tien_mat');
+        const quickBtns = document.querySelectorAll('.quick-cash-btn');
+
+        function formatVND(val) {
+            return new Intl.NumberFormat('vi-VN').format(val) + ' đ';
+        }
+
+        function capNhatTienThoi() {
+            const khachDua = Number(inputKhachDua.value || 0);
+            const chenhLech = khachDua - tongTien;
+
+            if (!inputKhachDua.value) {
+                hienThiThoi.textContent = '0 đ';
+                hienThiThoi.className = 'fw-bold fs-4 text-success';
+                btnXacNhan.disabled = true;
+            } else if (chenhLech < 0) {
+                hienThiThoi.textContent = 'Còn thiếu ' + formatVND(Math.abs(chenhLech));
+                hienThiThoi.className = 'fw-bold fs-5 text-danger';
+                btnXacNhan.disabled = true;
+            } else {
+                hienThiThoi.textContent = formatVND(chenhLech);
+                hienThiThoi.className = 'fw-bold fs-4 text-success';
+                btnXacNhan.disabled = false;
+            }
+        }
+
+        if (inputKhachDua) {
+            inputKhachDua.addEventListener('input', capNhatTienThoi);
+            quickBtns.forEach(btn => {
+                btn.addEventListener('click', function () {
+                    inputKhachDua.value = this.getAttribute('data-amount');
+                    capNhatTienThoi();
+                });
+            });
+        }
+    })();
+</script>
+{% endif %}
+
 {% endblock %}
