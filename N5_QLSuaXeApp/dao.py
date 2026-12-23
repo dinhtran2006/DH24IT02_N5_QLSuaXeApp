@@ -867,3 +867,48 @@ def stats_ty_le_loai_xe(tu_ngay=None, den_ngay=None, trang=1):
         'total_pages': tong_trang
     }
     return tn_tong, ds_phieu_tiep_nhan, phan_trang
+
+def stats_loi_thuong_gap(tu_ngay=None, den_ngay=None, loai_xe=None, trang=1):
+    start, end = _parse_date_range(tu_ngay, den_ngay)
+
+    base_query = (
+        db.session.query(HangMuc.tenHM.label('ten'), func.count(ChiTietSuaChua.id).label('so_luot')
+        )
+        .join(ChiTietSuaChua, ChiTietSuaChua.hangMuc_id == HangMuc.id)
+        .join(PhieuSuaChua, ChiTietSuaChua.phieuSuaChua_id == PhieuSuaChua.id)
+        .join(PhieuTiepNhan, PhieuSuaChua.phieuTiepNhan_id == PhieuTiepNhan.id)
+        .join(Xe, PhieuTiepNhan.xe_id == Xe.id)
+        .filter(
+            PhieuSuaChua.trangThai != TrangThaiPhieuSuaChua.DA_HUY.value,
+            PhieuTiepNhan.trangThai != TrangThaiPhieuTiepNhan.DA_HUY.value
+        )
+    )
+
+    if start:
+        base_query = base_query.filter(PhieuSuaChua.ngaySua >= start)
+    if end:
+        base_query = base_query.filter(PhieuSuaChua.ngaySua < end)
+    if loai_xe and loai_xe.strip():
+        base_query = base_query.filter(Xe.loaiXe == loai_xe.strip())
+
+    all_rows = (
+        base_query.group_by(HangMuc.id, HangMuc.tenHM).order_by(func.count(ChiTietSuaChua.id).desc(), HangMuc.tenHM).all()
+    )
+
+    loi_rows = [{'ten': ten, 'so_luot': int(so_luot or 0)} for ten, so_luot in all_rows]
+
+    tong_so = len(loi_rows)
+    so_dong_moi_trang = app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so / so_dong_moi_trang) if tong_so > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    start_idx = (trang_hien_tai - 1) * so_dong_moi_trang
+    loi_ds_trang = loi_rows[start_idx: start_idx + so_dong_moi_trang]
+
+    phan_trang = {
+        'page': trang_hien_tai,
+        'page_size': so_dong_moi_trang,
+        'total_items': tong_so,
+        'total_pages': tong_trang
+    }
+    return loi_rows, loi_ds_trang, phan_trang

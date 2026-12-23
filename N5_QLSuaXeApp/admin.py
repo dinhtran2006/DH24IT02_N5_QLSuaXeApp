@@ -210,14 +210,17 @@ class StatsView(AuthenticatedBaseView):
     @expose('/')
     def index(self):
         loai = request.args.get('loai') or 'doanh-thu'
+        page = request.args.get('page', 1, type=int)
         tu_ngay = (request.args.get('tu_ngay') or '').strip()
         den_ngay = (request.args.get('den_ngay') or '').strip()
+        loai_xe = (request.args.get('loai_xe') or '').strip()
+        ky = (request.args.get('ky') or 'thang').strip()
         context = {}
 
         if loai == 'doanh-thu':
             pass
         elif loai == 'tiep-nhan':
-            page = request.args.get('page', 1, type=int)
+
             tn_tong, ds_phieu_tiep_nhan, phan_trang = dao.stats_ty_le_loai_xe(tu_ngay, den_ngay, trang=page)
             context = {
                 'tn_tong': tn_tong,
@@ -225,7 +228,12 @@ class StatsView(AuthenticatedBaseView):
                 'phan_trang': phan_trang
             }
         else:
-            pass
+            loi_rows, loi_ds_trang, phan_trang = dao.stats_loi_thuong_gap(tu_ngay, den_ngay, loai_xe=loai_xe, trang=page)
+            context = {
+                'loi_rows': loi_rows,
+                'loi_ds_trang': loi_ds_trang,
+                'phan_trang': phan_trang
+            }
 
         return self.render('admin/stats.html', **context)
 
