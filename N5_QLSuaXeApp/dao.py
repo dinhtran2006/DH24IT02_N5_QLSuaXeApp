@@ -870,6 +870,59 @@ def stats_ty_le_loai_xe(tu_ngay=None, den_ngay=None, trang=1):
     return tn_tong, ds_phieu_tiep_nhan, phan_trang
 
 
+def stats_loi_thuong_gap(tu_ngay=None, den_ngay=None, loai_xe=None, trang=1):
+    start, end = _parse_date_range(tu_ngay, den_ngay)
+
+    base_query = (
+        db.session.query(
+            HangMuc.tenHM.label('ten'),
+            func.count(ChiTietSuaChua.id).label('so_luot')
+        )
+        .join(ChiTietSuaChua, ChiTietSuaChua.hangMuc_id == HangMuc.id)
+        .join(PhieuSuaChua, ChiTietSuaChua.phieuSuaChua_id == PhieuSuaChua.id)
+        .join(PhieuTiepNhan, PhieuSuaChua.phieuTiepNhan_id == PhieuTiepNhan.id)
+        .join(Xe, PhieuTiepNhan.xe_id == Xe.id)
+        .filter(
+            PhieuSuaChua.trangThai != TrangThaiPhieuSuaChua.DA_HUY.value,
+            PhieuTiepNhan.trangThai != TrangThaiPhieuTiepNhan.DA_HUY.value
+        )
+    )
+
+    if start:
+        base_query = base_query.filter(PhieuSuaChua.ngaySua >= start)
+    if end:
+        base_query = base_query.filter(PhieuSuaChua.ngaySua < end)
+    if loai_xe and loai_xe.strip():
+        base_query = base_query.filter(Xe.loaiXe == loai_xe.strip())
+
+    grouped_query = (
+        base_query.group_by(HangMuc.id, HangMuc.tenHM)
+        .order_by(func.count(ChiTietSuaChua.id).desc(), HangMuc.tenHM)
+    )
+
+    all_rows = grouped_query.all()
+    loi_rows = [{'ten': ten, 'so_luot': int(so_luot or 0)} for ten, so_luot in all_rows]
+
+    tong_so = len(loi_rows)
+    so_dong_moi_trang = app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so / so_dong_moi_trang) if tong_so > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    page_rows = (
+        grouped_query.offset((trang_hien_tai - 1) * so_dong_moi_trang)
+        .limit(so_dong_moi_trang).all()
+    )
+    loi_ds_trang = [{'ten': ten, 'so_luot': int(so_luot or 0)} for ten, so_luot in page_rows]
+
+    phan_trang = {
+        'page': trang_hien_tai,
+        'page_size': so_dong_moi_trang,
+        'total_items': tong_so,
+        'total_pages': tong_trang
+    }
+    return loi_rows, loi_ds_trang, phan_trang
+
+
 # ==================== NGHIỆP VỤ THANH TOÁN THU NGÂN (UC04) ====================
 
 def get_ty_le_vat_hien_hanh():
@@ -904,7 +957,7 @@ def tinh_chi_phi_phieu_sua_chua(phieuSuaChua, tyLeVAT=None):
     }
 
 
-def get_ds_psc_cho_thanh_toan(tuKhoa=None):
+def get_ds_psc_cho_thanh_toan(tuKhoa=None, trang=1, so_dong_moi_trang=None):
     # B1: Lấy các phiếu sửa chữa ở trạng thái Đã sửa xong và chưa có hóa đơn
     query = (
         PhieuSuaChua.query
@@ -935,15 +988,25 @@ def get_ds_psc_cho_thanh_toan(tuKhoa=None):
             dieuKien.append(PhieuSuaChua.id == int(tuKhoaChuan))
         query = query.filter(or_(*dieuKien))
 
-    danhSachPsc = query.order_by(PhieuSuaChua.id.desc()).all()
+    tong_so = query.count()
+    page_size = so_dong_moi_trang or app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so / page_size) if tong_so > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    danhSachPsc = (
+        query.order_by(PhieuSuaChua.id.desc())
+        .offset((trang_hien_tai - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
     tyLeVAT = get_ty_le_vat_hien_hanh()
     for phieuSuaChua in danhSachPsc:
         chiPhi = tinh_chi_phi_phieu_sua_chua(phieuSuaChua, tyLeVAT=tyLeVAT)
         phieuSuaChua.tongPhaiThanhToan = chiPhi['tong_thanh_toan']
-    return danhSachPsc
+    return danhSachPsc, tong_so
 
 
-def get_ds_hoa_don(tuKhoa=None):
+def get_ds_hoa_don(tuKhoa=None, trang=1, so_dong_moi_trang=None):
     query = (
         HoaDonThanhToan.query
         .join(PhieuSuaChua, HoaDonThanhToan.phieuSuaChua_id == PhieuSuaChua.id)
@@ -975,7 +1038,18 @@ def get_ds_hoa_don(tuKhoa=None):
             dieuKien.append(PhieuSuaChua.id == soTim)
         query = query.filter(or_(*dieuKien))
 
-    return query.order_by(HoaDonThanhToan.ngayThanhToan.desc(), HoaDonThanhToan.id.desc()).all()
+    tong_so = query.count()
+    page_size = so_dong_moi_trang or app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so / page_size) if tong_so > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    danhSachHd = (
+        query.order_by(HoaDonThanhToan.ngayThanhToan.desc(), HoaDonThanhToan.id.desc())
+        .offset((trang_hien_tai - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return danhSachHd, tong_so
 
 
 def get_hoa_don_by_id(hoaDonId):
@@ -1003,7 +1077,7 @@ def tao_yeu_cau_cong_thanh_toan(phieuSuaChua, tongThanhToan, phuongThuc, returnU
     mode = (app.config.get('PAYMENT_MODE') or 'mock').strip().lower()
     soTienInt = int(round(tongThanhToan or 0))
     bienSo = phieuSuaChua.phieuTiepNhan.xe.bienSo
-    noiDung = f"TT PSC{phieuSuaChua.id:03d} {bienSo}"
+    noiDung = f"TT PSC{phieuSuaChua.id} {bienSo}"
     maThamChieu = f"PSC{phieuSuaChua.id}_{int(datetime.now().timestamp())}"
 
     # 1. VNPay Sandbox (HMAC-SHA512 bằng thư viện chuẩn Python)
@@ -1100,7 +1174,7 @@ def lap_hoa_don_thanh_toan(phieuSuaChuaId, phuongThuc, thuNganId=None, maGiaoDic
     if not phieuSuaChua:
         return False, None, 'Không tìm thấy phiếu sửa chữa!'
     if phieuSuaChua.hoaDonThanhToan is not None or phieuSuaChua.trangThai == TrangThaiPhieuSuaChua.DA_THANH_TOAN.value:
-        return False, None, f'Phiếu PSC{phieuSuaChua.id:03d} đã được thanh toán trước đó!'
+        return False, None, f'Phiếu PSC{phieuSuaChua.id} đã được thanh toán trước đó!'
     if phieuSuaChua.trangThai != TrangThaiPhieuSuaChua.DA_SUA_XONG.value:
         return False, None, 'Phiếu sửa chữa chưa ở trạng thái Đã sửa xong, không thể lập hóa đơn!'
 
@@ -1132,10 +1206,10 @@ def lap_hoa_don_thanh_toan(phieuSuaChuaId, phuongThuc, thuNganId=None, maGiaoDic
 
     db.session.add(hoaDon)
     db.session.commit()
-    return True, hoaDon, f'Thanh toán thành công! Đã lập hóa đơn HD{hoaDon.id:03d} cho phiếu PSC{phieuSuaChua.id:03d}.'
+    return True, hoaDon, f'Thanh toán thành công! Đã lập hóa đơn HD{hoaDon.id} cho phiếu PSC{phieuSuaChua.id}.'
 
 
-def stats_doanh_thu(tu_ngay=None, den_ngay=None, ky='thang'):
+def stats_doanh_thu(tu_ngay=None, den_ngay=None, ky='thang', trang=1):
     # Task 2: Thống kê doanh thu theo ngày / tháng / năm từ bảng HoaDonThanhToan cho Chart.js
     start, end = _parse_date_range(tu_ngay, den_ngay)
 
@@ -1203,10 +1277,57 @@ def stats_doanh_thu(tu_ngay=None, den_ngay=None, ky='thang'):
         tongDoanhThuAll += tongTien
 
     dt_tong = {
+        'tong_so_hoa_don': len(danhSachHoaDon),
         'tong_doanh_thu': tongDoanhThuAll,
         'tong_tien_cong': tongTienCongAll,
         'tong_tien_linh_kien': tongTienLinhKienAll,
         'tong_vat': tongVatAll
     }
     dt_rows = [nhomDoanhThu[k] for k in sorted(nhomDoanhThu.keys())]
-    return dt_tong, dt_rows
+
+    # Danh sách phiếu sửa chữa đã thanh toán áp dụng phân trang (đồng bộ với thống kê tỷ lệ loại xe)
+    psc_query = (
+        db.session.query(HoaDonThanhToan, PhieuSuaChua, Xe, NguoiDung)
+        .join(PhieuSuaChua, HoaDonThanhToan.phieuSuaChua_id == PhieuSuaChua.id)
+        .join(PhieuTiepNhan, PhieuSuaChua.phieuTiepNhan_id == PhieuTiepNhan.id)
+        .join(Xe, PhieuTiepNhan.xe_id == Xe.id)
+        .join(NguoiDung, Xe.khachHang_id == NguoiDung.id)
+    )
+    if start:
+        psc_query = psc_query.filter(HoaDonThanhToan.ngayThanhToan >= start)
+    if end:
+        psc_query = psc_query.filter(HoaDonThanhToan.ngayThanhToan < end)
+
+    tong_so_phieu = psc_query.count()
+    so_dong_moi_trang = app.config.get('PAGE_SIZE', 6)
+    tong_trang = math.ceil(tong_so_phieu / so_dong_moi_trang) if tong_so_phieu > 0 else 1
+    trang_hien_tai = min(max(1, int(trang or 1)), tong_trang)
+
+    ket_qua_psc = (
+        psc_query.order_by(HoaDonThanhToan.ngayThanhToan.desc(), HoaDonThanhToan.id.desc())
+        .offset((trang_hien_tai - 1) * so_dong_moi_trang)
+        .limit(so_dong_moi_trang)
+        .all()
+    )
+
+    ds_phieu_sua_chua = [
+        {
+            'ma_psc': f"PSC{psc.id}",
+            'ma_hd': f"HD{hd.id}",
+            'ngay_thanh_toan': hd.ngayThanhToan.strftime('%d/%m/%Y %H:%M') if hd.ngayThanhToan else '',
+            'bien_so': xe.bienSo,
+            'khach_hang': kh.hoTenND,
+            'phuong_thuc': hd.phuongThucThanhToan,
+            'tong_tien': float(hd.tongTien or 0),
+            'trang_thai': psc.trangThai
+        }
+        for hd, psc, xe, kh in ket_qua_psc
+    ]
+
+    phan_trang = {
+        'page': trang_hien_tai,
+        'page_size': so_dong_moi_trang,
+        'total_items': tong_so_phieu,
+        'total_pages': tong_trang
+    }
+    return dt_tong, dt_rows, ds_phieu_sua_chua, phan_trang

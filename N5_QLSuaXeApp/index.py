@@ -726,14 +726,28 @@ def hoan_thanh_sua_chua_process(psc_id):
 @app.route('/thuNgan')
 @role_required(TaiKhoanRole.CASHIER)
 def thuNgan_view():
+    page_size = app.config.get('PAGE_SIZE', 6)
+
     tuKhoa = request.args.get('kw', '').strip()
     tuKhoaPsc = request.args.get('kw_psc', '').strip()
     pscId = request.args.get('psc_id', type=int)
     hdId = request.args.get('hd_id', type=int)
     moiThanhToan = request.args.get('moi_thanh_toan') == '1'
 
-    dsPscChoTT = dao.get_ds_psc_cho_thanh_toan(tuKhoa=tuKhoaPsc)
-    dsHoaDon = dao.get_ds_hoa_don(tuKhoa=tuKhoa)
+    current_page_psc = max(1, request.args.get('page_psc', 1, type=int) or 1)
+    current_page_hd = max(1, request.args.get('page_hd', 1, type=int) or 1)
+
+    dsPscChoTT, total_psc_cho_tt = dao.get_ds_psc_cho_thanh_toan(
+        tuKhoa=tuKhoaPsc, trang=current_page_psc, so_dong_moi_trang=page_size
+    )
+    pages_psc = math.ceil(total_psc_cho_tt / page_size) if total_psc_cho_tt > 0 else 1
+    current_page_psc = min(current_page_psc, pages_psc)
+
+    dsHoaDon, total_hd = dao.get_ds_hoa_don(
+        tuKhoa=tuKhoa, trang=current_page_hd, so_dong_moi_trang=page_size
+    )
+    pages_hd = math.ceil(total_hd / page_size) if total_hd > 0 else 1
+    current_page_hd = min(current_page_hd, pages_hd)
 
     pscDangChon = None
     hdDangChon = None
@@ -766,7 +780,7 @@ def thuNgan_view():
             return redirect(url_for('thuNgan_view', hd_id=pscTim.hoaDonThanhToan.id, kw=tuKhoa or None))
         elif pscTim.trangThai != TrangThaiPhieuSuaChua.DA_SUA_XONG.value:
             # B1.1: Phiếu chưa ở trạng thái Đã sửa xong
-            flash(f'Phiếu PSC{pscTim.id:03d} chưa ở trạng thái Đã sửa xong, không thể lập hóa đơn!', 'warning')
+            flash(f'Phiếu PSC{pscTim.id} chưa ở trạng thái Đã sửa xong, không thể lập hóa đơn!', 'warning')
         else:
             pscDangChon = pscTim
             dsChiTiet = dao.get_ds_chi_tiet_sua_chua(pscDangChon.id)
@@ -775,13 +789,19 @@ def thuNgan_view():
             thueVat = chiPhi['thue_vat_phan_tram']
             tienVat = chiPhi['tien_vat']
             tongThanhToan = chiPhi['tong_thanh_toan']
-            noiDungCk = f"TT PSC{pscDangChon.id:03d} {pscDangChon.phieuTiepNhan.xe.bienSo}"
+            noiDungCk = f"TT PSC{pscDangChon.id} {pscDangChon.phieuTiepNhan.xe.bienSo}"
             qrUrl = dao.tao_url_vietqr(tongThanhToan, noiDungCk)
 
     return render_template(
         'nguoiDung/thuNganUI.html',
         ds_psc_cho_tt=dsPscChoTT,
+        total_psc_cho_tt=total_psc_cho_tt,
+        pages_psc=pages_psc,
+        current_page_psc=current_page_psc,
         ds_hoa_don=dsHoaDon,
+        total_hd=total_hd,
+        pages_hd=pages_hd,
+        current_page_hd=current_page_hd,
         psc_dang_chon=pscDangChon,
         hd_dang_chon=hdDangChon,
         ds_chi_tiet=dsChiTiet,
@@ -885,7 +905,7 @@ def cong_thanh_toan_mock_view(psc_id):
     pending = session.get('pending_payment') or {}
     phuongThuc = request.args.get('phuong_thuc') or pending.get('phuong_thuc') or PhuongThucThanhToan.MOMO.value
     chiPhi = dao.tinh_chi_phi_phieu_sua_chua(phieuSuaChua)
-    noiDungCk = f"TT PSC{phieuSuaChua.id:03d} {phieuSuaChua.phieuTiepNhan.xe.bienSo}"
+    noiDungCk = f"TT PSC{phieuSuaChua.id} {phieuSuaChua.phieuTiepNhan.xe.bienSo}"
     qrUrl = dao.tao_url_vietqr(chiPhi['tong_thanh_toan'], noiDungCk)
     maGdDeXuat = f"{'MOMO' if phuongThuc == 'MoMo' else 'VNP'}{datetime.now().strftime('%Y%m%d%H%M%S')}{psc_id}"
 

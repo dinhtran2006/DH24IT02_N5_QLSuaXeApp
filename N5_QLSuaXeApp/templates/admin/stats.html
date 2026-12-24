@@ -36,6 +36,12 @@
     {% set ky = request.args.get('ky') or 'thang' %}
     {% set dt_tong = dt_tong | default({}, true) %}
     {% set dt_rows = dt_rows | default([], true) %}
+    {% set ds_phieu_sua_chua = ds_phieu_sua_chua | default([], true) %}
+    {% set phan_trang = phan_trang | default({}, true) %}
+    {% set page = phan_trang.get('page') or 1 %}
+    {% set page_size = phan_trang.get('page_size') or 6 %}
+    {% set total_items = phan_trang.get('total_items', ds_phieu_sua_chua | length) %}
+    {% set total_pages = phan_trang.get('total_pages') or 1 %}
 
     <div class="stats-card">
         <div class="stats-card-header">Báo cáo doanh thu theo ngày, tháng</div>
@@ -67,21 +73,25 @@
             </form>
 
             <div class="stats-kpi-grid">
+                <div class="stats-kpi kpi-success">
+                    <div class="stats-kpi-label">Tổng số hóa đơn</div>
+                    <div class="stats-kpi-value">{{ dt_tong.get('tong_so_hoa_don') or 0 }}</div>
+                </div>
                 <div class="stats-kpi">
                     <div class="stats-kpi-label">Tổng doanh thu</div>
-                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_doanh_thu') or 0) }} VNĐ</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_doanh_thu') or 0).replace(',', '.') }} VND</div>
                 </div>
                 <div class="stats-kpi">
                     <div class="stats-kpi-label">Tổng tiền công</div>
-                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_tien_cong') or 0) }} VNĐ</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_tien_cong') or 0).replace(',', '.') }} VND</div>
                 </div>
                 <div class="stats-kpi">
                     <div class="stats-kpi-label">Tổng tiền linh kiện</div>
-                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_tien_linh_kien') or 0) }} VNĐ</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_tien_linh_kien') or 0).replace(',', '.') }} VND</div>
                 </div>
                 <div class="stats-kpi kpi-warning">
                     <div class="stats-kpi-label">Tổng thuế VAT</div>
-                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_vat') or 0) }} VNĐ</div>
+                    <div class="stats-kpi-value">{{ "{:,.0f}".format(dt_tong.get('tong_vat') or 0).replace(',', '.') }} VND</div>
                 </div>
             </div>
 
@@ -101,40 +111,82 @@
                 {% endif %}
             </div>
 
+            <div class="stats-section-title">Danh sách phiếu sửa chữa ({{ total_items }})</div>
             <div class="table-responsive">
                 <table class="table table-bordered table-hover stats-table" style="margin-bottom: 0;">
                     <thead>
                         <tr>
                             <th class="text-center" style="width: 6%;">STT</th>
-                            <th>Thời gian</th>
-                            <th class="text-center">Số hóa đơn</th>
-                            <th class="text-right">Tiền công</th>
-                            <th class="text-right">Tiền linh kiện</th>
-                            <th class="text-right">Thuế VAT</th>
-                            <th class="text-right">Tổng doanh thu</th>
+                            <th style="width: 10%;">Mã phiếu</th>
+                            <th style="width: 10%;">Mã hóa đơn</th>
+                            <th style="width: 15%;">Ngày thanh toán</th>
+                            <th style="width: 13%;">Biển số xe</th>
+                            <th>Khách hàng</th>
+                            <th class="text-center" style="width: 12%;">Phương thức</th>
+                            <th class="text-right" style="width: 14%;">Tổng tiền</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% if dt_rows %}
-                        {% for r in dt_rows %}
+                        {% if ds_phieu_sua_chua %}
+                        {% for p in ds_phieu_sua_chua %}
                         <tr>
-                            <td class="text-center">{{ loop.index }}</td>
-                            <td><strong>{{ r.label }}</strong></td>
-                            <td class="text-center">{{ r.so_hoa_don }}</td>
-                            <td class="text-right">{{ "{:,.0f}".format(r.tien_cong or 0) }} VNĐ</td>
-                            <td class="text-right">{{ "{:,.0f}".format(r.tien_linh_kien or 0) }} VNĐ</td>
-                            <td class="text-right">{{ "{:,.0f}".format(r.thue_vat or 0) }} VNĐ</td>
-                            <td class="text-right"><strong>{{ "{:,.0f}".format(r.tong_tien or 0) }} VNĐ</strong></td>
+                            <td class="text-center">{{ (page - 1) * page_size + loop.index }}</td>
+                            <td><strong>{{ p.ma_psc }}</strong></td>
+                            <td>{{ p.ma_hd }}</td>
+                            <td>{{ p.ngay_thanh_toan }}</td>
+                            <td><strong>{{ p.bien_so }}</strong></td>
+                            <td>{{ p.khach_hang }}</td>
+                            <td class="text-center">
+                                {% if p.phuong_thuc == 'Tiền mặt' %}
+                                <span class="stats-status-badge stats-badge-warning">{{ p.phuong_thuc }}</span>
+                                {% else %}
+                                <span class="stats-status-badge stats-badge-primary">{{ p.phuong_thuc }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-right"><strong>{{ "{:,.0f}".format(p.tong_tien or 0).replace(',', '.') }} VND</strong></td>
                         </tr>
                         {% endfor %}
                         {% else %}
                         <tr>
-                            <td colspan="7" class="stats-empty">Chưa có dữ liệu hóa đơn thanh toán để thống kê doanh thu.</td>
+                            <td colspan="8" class="stats-empty">Chưa có dữ liệu phiếu sửa chữa đã thanh toán trong khoảng thời gian đã chọn.</td>
                         </tr>
                         {% endif %}
                     </tbody>
                 </table>
             </div>
+
+            {% if total_pages > 1 %}
+            <div class="stats-pagination-wrap">
+                <div class="stats-pagination-info">
+                    Trang <strong>{{ page }}</strong> / <strong>{{ total_pages }}</strong>
+                    (hiển thị {{ ds_phieu_sua_chua | length }} / {{ total_items }} phiếu)
+                </div>
+                <nav class="stats-pagination" aria-label="Phân trang phiếu sửa chữa">
+                    {% if page > 1 %}
+                    <a href="{{ url_for('.index', loai='doanh-thu', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, ky=ky, page=page - 1) }}"
+                       class="stats-page-link">&laquo; Trước</a>
+                    {% else %}
+                    <span class="stats-page-link disabled">&laquo; Trước</span>
+                    {% endif %}
+
+                    {% for i in range(1, total_pages + 1) %}
+                        {% if i == 1 or i == total_pages or (i >= page - 2 and i <= page + 2) %}
+                        <a href="{{ url_for('.index', loai='doanh-thu', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, ky=ky, page=i) }}"
+                           class="stats-page-link {% if i == page %}active{% endif %}">{{ i }}</a>
+                        {% elif i == page - 3 or i == page + 3 %}
+                        <span class="stats-page-ellipsis">...</span>
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if page < total_pages %}
+                    <a href="{{ url_for('.index', loai='doanh-thu', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, ky=ky, page=page + 1) }}"
+                       class="stats-page-link">Sau &raquo;</a>
+                    {% else %}
+                    <span class="stats-page-link disabled">Sau &raquo;</span>
+                    {% endif %}
+                </nav>
+            </div>
+            {% endif %}
         </div>
     </div>
 
@@ -274,6 +326,13 @@
     {% else %}
     <!-- ==================== 3. LỖI THƯỜNG GẶP (BIỂU ĐỒ TRÒN) ==================== -->
     {% set loi_rows = loi_rows | default([], true) %}
+    {% set loi_ds_trang = loi_ds_trang | default(loi_rows, true) %}
+    {% set phan_trang = phan_trang | default({}, true) %}
+    {% set page = phan_trang.get('page') or 1 %}
+    {% set page_size = phan_trang.get('page_size') or 6 %}
+    {% set total_items = phan_trang.get('total_items', loi_rows | length) %}
+    {% set total_pages = phan_trang.get('total_pages') or 1 %}
+    {% set loi_tong_luot = loi_rows | sum(attribute='so_luot') if loi_rows else 0 %}
 
     <div class="stats-card">
         <div class="stats-card-header">Biểu đồ lỗi thường gặp (hạng mục sửa chữa)</div>
@@ -304,7 +363,7 @@
                 </div>
             </form>
 
-            <div class="stats-chart-card" style="margin-bottom: 0;">
+            <div class="stats-chart-card">
                 <div class="stats-chart-title">Biểu đồ tròn các lỗi / hạng mục thường gặp</div>
                 {% if loi_rows %}
                 <div class="stats-pie-box">
@@ -319,6 +378,71 @@
                     Thống kê theo tần suất các hạng mục sửa chữa trong phiếu sửa chữa (chuẩn hóa, tránh rời rạc từ mô tả tự do).
                 </div>
             </div>
+
+            <div class="stats-section-title">Chi tiết lỗi / hạng mục thường gặp ({{ total_items }})</div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover stats-table" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 6%;">STT</th>
+                            <th>Hạng mục / Lỗi sửa chữa</th>
+                            <th class="text-center" style="width: 14%;">Số lượt</th>
+                            <th class="text-center" style="width: 14%;">Tỷ lệ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if loi_ds_trang %}
+                        {% for r in loi_ds_trang %}
+                        {% set so_luot = r.so_luot or 0 %}
+                        {% set ty_le = (so_luot / loi_tong_luot * 100) if loi_tong_luot > 0 else 0 %}
+                        <tr>
+                            <td class="text-center">{{ (page - 1) * page_size + loop.index }}</td>
+                            <td><strong>{{ r.ten }}</strong></td>
+                            <td class="text-center">{{ so_luot }}</td>
+                            <td class="text-center">{{ "{:.1f}".format(ty_le) }}%</td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="stats-empty">Chưa có dữ liệu chi tiết lỗi / hạng mục sửa chữa.</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if total_pages > 1 %}
+            <div class="stats-pagination-wrap">
+                <div class="stats-pagination-info">
+                    Trang <strong>{{ page }}</strong> / <strong>{{ total_pages }}</strong>
+                    (hiển thị {{ loi_ds_trang | length }} / {{ total_items }} hạng mục)
+                </div>
+                <nav class="stats-pagination" aria-label="Phân trang lỗi thường gặp">
+                    {% if page > 1 %}
+                    <a href="{{ url_for('.index', loai='loi-thuong-gap', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, loai_xe=loai_xe or None, page=page - 1) }}"
+                       class="stats-page-link">&laquo; Trước</a>
+                    {% else %}
+                    <span class="stats-page-link disabled">&laquo; Trước</span>
+                    {% endif %}
+
+                    {% for i in range(1, total_pages + 1) %}
+                        {% if i == 1 or i == total_pages or (i >= page - 2 and i <= page + 2) %}
+                        <a href="{{ url_for('.index', loai='loi-thuong-gap', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, loai_xe=loai_xe or None, page=i) }}"
+                           class="stats-page-link {% if i == page %}active{% endif %}">{{ i }}</a>
+                        {% elif i == page - 3 or i == page + 3 %}
+                        <span class="stats-page-ellipsis">...</span>
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if page < total_pages %}
+                    <a href="{{ url_for('.index', loai='loi-thuong-gap', tu_ngay=tu_ngay or None, den_ngay=den_ngay or None, loai_xe=loai_xe or None, page=page + 1) }}"
+                       class="stats-page-link">Sau &raquo;</a>
+                    {% else %}
+                    <span class="stats-page-link disabled">Sau &raquo;</span>
+                    {% endif %}
+                </nav>
+            </div>
+            {% endif %}
         </div>
     </div>
     {% endif %}
@@ -376,10 +500,10 @@
                         legend: { position: 'bottom' },
                         tooltip: {
                             callbacks: {
-                                label: ctx => `${ctx.dataset.label}: ${Number(ctx.raw || 0).toLocaleString('vi-VN')} VNĐ`,
+                                label: ctx => `${ctx.dataset.label}: ${Number(ctx.raw || 0).toLocaleString('vi-VN')} VND`,
                                 footer: items => {
                                     const sum = items.reduce((a, b) => a + (b.raw || 0), 0);
-                                    return `Tổng: ${Number(sum).toLocaleString('vi-VN')} VNĐ`;
+                                    return `Tổng: ${Number(sum).toLocaleString('vi-VN')} VND`;
                                 }
                             }
                         }

@@ -3,7 +3,7 @@
 {% block title %}Cổng thanh toán trực tuyến - Trung tâm sửa xe Hão Chèn{% endblock %}
 
 {% block page_title %}Cổng thanh toán trực tuyến ({{ phuong_thuc }}){% endblock %}
-{% block page_subtitle %}Xác thực giao dịch trực tuyến cho phiếu sửa chữa PSC{{ '%03d' % psc.id }}{% endblock %}
+{% block page_subtitle %}Xác thực giao dịch trực tuyến cho phiếu sửa chữa PSC{{ psc.id }}{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -35,7 +35,7 @@
                         <div class="p-3 bg-white border rounded mb-3 small">
                             <div class="d-flex justify-content-between mb-2">
                                 <span class="text-muted">Mã phiếu sửa chữa:</span>
-                                <strong style="color: #45688e;">PSC{{ '%03d' % psc.id }}</strong>
+                                <strong style="color: #45688e;">PSC{{ psc.id }}</strong>
                             </div>
                             <div class="d-flex justify-content-between mb-2">
                                 <span class="text-muted">Biển số xe:</span>
@@ -57,7 +57,7 @@
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="fw-bold">Tổng số tiền thanh toán:</span>
                                 <span class="fw-bold fs-5 text-danger">
-                                    {{ "{:,.0f}".format(chi_phi.tong_thanh_toan or 0) }} VNĐ
+                                    {{ "{:,.0f}".format(chi_phi.tong_thanh_toan or 0).replace(',', '.') }} VND
                                 </span>
                             </div>
                         </div>
