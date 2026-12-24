@@ -180,7 +180,7 @@
             {% if ds_phieu %}
             {% for p in ds_phieu %}
             <tr>
-                <td class="ps-3 fw-bold" style="color: #45688e;">#{{ p.id }}</td>
+                <td class="ps-3 fw-bold" style="color: #45688e;">PTN{{ p.id }}</td>
                 <td class="fw-bold">{{ p.xe.bienSo }}</td>
                 <td>
                     <span class="badge bg-light text-secondary border">
@@ -528,7 +528,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
-                <h5 class="modal-title fw-bold">Chi tiết phiếu tiếp nhận #{{ p.id }}</h5>
+                <h5 class="modal-title fw-bold">Chi tiết phiếu tiếp nhận PTN{{ p.id }}</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -592,7 +592,7 @@
                 <div class="modal-body">
                     <p class="mb-2">
                         Bạn có chắc chắn muốn hủy phiếu tiếp nhận
-                        <strong style="color: #45688e;">#{{ p.id }}</strong> không?
+                        <strong style="color: #45688e;">PTN{{ p.id }}</strong> không?
                     </p>
                     <div class="p-3 rounded bg-light border small">
                         <div class="mb-1"><strong>Biển số xe:</strong> {{ p.xe.bienSo }}</div>

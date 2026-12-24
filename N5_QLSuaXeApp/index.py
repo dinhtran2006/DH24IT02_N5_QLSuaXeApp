@@ -1022,7 +1022,8 @@ def thuNgan_in_hoa_don_view(hd_id):
 @app.route('/khachHang')
 @role_required(TaiKhoanRole.CUSTOMER)
 def khachHang_view():
-    return render_template('nguoiDung/khachHangUI.html')
+    thong_ke_kh = dao.get_thong_ke_khach_hang(current_user.nguoiDung_id)
+    return render_template('nguoiDung/khachHangUI.html', thong_ke_kh=thong_ke_kh)
 
 
 @app.route('/profile')
