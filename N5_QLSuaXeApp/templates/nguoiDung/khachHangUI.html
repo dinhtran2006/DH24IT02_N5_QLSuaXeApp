@@ -1,10 +1,86 @@
 {% extends 'layout/base_user.html' %}
 
-{% block title %}Khách hàng - Trung tâm sửa xe Hão Chèn{% endblock %}
+{% block title %}Khách hàng - Trung tâm sửa xe Chẽn Hào{% endblock %}
 
 {% block page_title %}Khách hàng{% endblock %}
 {% block page_subtitle %}Đồng hành cùng bạn trên từng km{% endblock %}
 
 {% block content %}
+{% set tk = thong_ke_kh | default({}, true) %}
+{% set so_lan_thanh_cong = tk.get('so_lan_sua_thanh_cong', 0) %}
+{% set so_da_tt = tk.get('so_lan_da_thanh_toan', 0) %}
+{% set so_cho_tt = tk.get('so_lan_da_sua_xong_cho_tt', 0) %}
+{% set so_xe = tk.get('so_xe_dang_so_huu', 0) %}
 
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-9">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <!-- Banner -->
+            <div class="p-4 text-white"
+                 style="background: linear-gradient(135deg, #45688e 0%, #688cb3 60%, #93b0d0 100%);">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <span class="badge bg-white bg-opacity-25 text-white rounded-pill px-3 py-1 mb-2">
+                            <i class="bi bi-patch-check-fill me-1"></i>Lịch sử dịch vụ
+                        </span>
+                        <h4 class="fw-bold mb-1">Xin chào, {{ current_user.name }}</h4>
+                        <p class="mb-0 small opacity-90">
+                            Trung tâm sửa xe Chẽn Hào • Thống kê lượt sửa thành công theo tài khoản khách hàng
+                        </p>
+                    </div>
+                    <div class="text-end bg-white text-dark rounded-3 px-4 py-3 shadow-sm">
+                        <div class="text-muted small fw-semibold text-uppercase">Đã sửa thành công</div>
+                        <div class="display-6 fw-bold lh-1 mt-1" style="color: #45688e;">
+                            {{ so_lan_thanh_cong }} <span class="fs-6 fw-semibold text-muted">lần</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3 thẻ phụ gọn đẹp -->
+            <div class="card-body p-4" style="background-color: #f7faff;">
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <div class="bg-white border rounded-3 p-3 h-100 d-flex align-items-center gap-3 shadow-sm">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 46px; height: 46px; background-color: #e8f5ee; color: #198754;">
+                                <i class="bi bi-check2-circle fs-4"></i>
+                            </div>
+                            <div>
+                                <div class="text-muted small">Đã thanh toán</div>
+                                <div class="fs-5 fw-bold text-success">{{ so_da_tt }} lần</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <div class="bg-white border rounded-3 p-3 h-100 d-flex align-items-center gap-3 shadow-sm">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 46px; height: 46px; background-color: #eef4fa; color: #45688e;">
+                                <i class="bi bi-tools fs-4"></i>
+                            </div>
+                            <div>
+                                <div class="text-muted small">Đã sửa xong (chờ TT)</div>
+                                <div class="fs-5 fw-bold" style="color: #45688e;">{{ so_cho_tt }} lần</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <div class="bg-white border rounded-3 p-3 h-100 d-flex align-items-center gap-3 shadow-sm">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 46px; height: 46px; background-color: #fff7e6; color: #b45309;">
+                                <i class="bi bi-car-front fs-4"></i>
+                            </div>
+                            <div>
+                                <div class="text-muted small">Xe đang liên kết</div>
+                                <div class="fs-5 fw-bold text-dark">{{ so_xe }} xe</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

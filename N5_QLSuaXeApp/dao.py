@@ -1331,3 +1331,44 @@ def stats_doanh_thu(tu_ngay=None, den_ngay=None, ky='thang', trang=1):
         'total_pages': tong_trang
     }
     return dt_tong, dt_rows, ds_phieu_sua_chua, phan_trang
+
+def get_thong_ke_khach_hang(nguoi_dung_id):
+    if not nguoi_dung_id:
+        return {
+            'so_lan_sua_thanh_cong': 0,
+            'so_lan_da_thanh_toan': 0,
+            'so_lan_da_sua_xong_cho_tt': 0,
+            'so_xe_dang_so_huu': 0,
+        }
+
+    kh_id = int(nguoi_dung_id)
+
+    ds_psc = (
+        db.session.query(PhieuSuaChua, HoaDonThanhToan.id.label('hd_id'))
+        .join(PhieuTiepNhan, PhieuSuaChua.phieuTiepNhan_id == PhieuTiepNhan.id)
+        .join(Xe, PhieuTiepNhan.xe_id == Xe.id)
+        .outerjoin(HoaDonThanhToan, HoaDonThanhToan.phieuSuaChua_id == PhieuSuaChua.id)
+        .filter(
+            Xe.khachHang_id == kh_id,
+            PhieuTiepNhan.trangThai != TrangThaiPhieuTiepNhan.DA_HUY.value,
+            PhieuSuaChua.trangThai != TrangThaiPhieuSuaChua.DA_HUY.value,
+        ).all()
+    )
+
+    so_da_thanh_toan = 0
+    so_da_sua_xong_cho_tt = 0
+
+    for psc, hd_id in ds_psc:
+        if hd_id is not None or psc.trangThai == TrangThaiPhieuSuaChua.DA_THANH_TOAN.value:
+            so_da_thanh_toan += 1
+        elif psc.trangThai == TrangThaiPhieuSuaChua.DA_SUA_XONG.value:
+            so_da_sua_xong_cho_tt += 1
+
+    so_xe = Xe.query.filter(Xe.khachHang_id == kh_id).count()
+
+    return {
+        'so_lan_sua_thanh_cong': so_da_thanh_toan + so_da_sua_xong_cho_tt,
+        'so_lan_da_thanh_toan': so_da_thanh_toan,
+        'so_lan_da_sua_xong_cho_tt': so_da_sua_xong_cho_tt,
+        'so_xe_dang_so_huu': so_xe,
+    }

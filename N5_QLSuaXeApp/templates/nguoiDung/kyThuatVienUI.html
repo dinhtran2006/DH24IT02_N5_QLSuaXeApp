@@ -22,19 +22,6 @@
 {% set pages_psc = pages_psc | default(1, true) %}
 {% set current_page_psc = current_page_psc | default(1, true) %}
 
-<!-- Thông báo Flash -->
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-{% for category, msg in messages %}
-<div class="alert alert-{{ category }} alert-dismissible fade show py-2 text-center fw-semibold shadow-sm mb-3"
-     role="alert">
-    {{ msg }}
-    <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
-</div>
-{% endfor %}
-{% endif %}
-{% endwith %}
-
 <!-- ==================== PHẦN 1: DANH SÁCH CHỜ & DANH SÁCH PHIẾU ĐÃ LẬP ==================== -->
 <div class="row g-4 mb-4">
 
@@ -61,12 +48,13 @@
                                 {{ ptn.xe.bienSo }}
                             </span>
                             <span class="badge bg-light text-secondary border fw-semibold">
-                                PTN #{{ ptn.id }}
+                                PTN{{ ptn.id }}
                             </span>
                         </div>
 
                         <div class="fw-semibold small mb-1">
-                            {{ ptn.xe.khachHang.hoTenND }}
+                            <i class="bi bi-person-fill me-1" style="color: #45688e;"></i>KH: {{
+                            ptn.xe.khachHang.hoTenND }}
                             <span class="text-muted fw-normal">({{ ptn.xe.loaiXe }})</span>
                         </div>
 
@@ -107,7 +95,8 @@
                         {% for idx in range(1, pages_ptn + 1) %}
                         <li class="page-item {% if idx == current_page_ptn %}active{% endif %}">
                             <a class="page-link"
-                               {% if idx == current_page_ptn %}style="background-color: #45688e; border-color: #45688e;"{% else %}style="color: #45688e;"{% endif %}
+                               {% if idx== current_page_ptn %}style="background-color: #45688e; border-color: #45688e;"
+                               {% else %}style="color: #45688e;" {% endif %}
                                href="{{ url_for('kyThuatVien_view', page_ptn=idx, page_psc=current_page_psc if current_page_psc > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
                                 {{ idx }}
                             </a>
@@ -161,11 +150,16 @@
                     <div class="col-6 col-md-3">
                         <select name="trang_thai" class="form-select form-select-sm">
                             <option value="">Tất cả trạng thái</option>
-                            <option value="Đang kiểm tra" {% if trang_thai == 'Đang kiểm tra' %}selected{% endif %}>Đang kiểm tra</option>
-                            <option value="Đang sửa chữa" {% if trang_thai == 'Đang sửa chữa' %}selected{% endif %}>Đang sửa chữa</option>
-                            <option value="Đã sửa xong" {% if trang_thai == 'Đã sửa xong' %}selected{% endif %}>Đã sửa xong</option>
-                            <option value="Đã thanh toán" {% if trang_thai == 'Đã thanh toán' %}selected{% endif %}>Đã thanh toán</option>
-                            <option value="Đã hủy" {% if trang_thai == 'Đã hủy' %}selected{% endif %}>Đã hủy</option>
+                            <option value="Đang kiểm tra" {% if trang_thai==
+                            'Đang kiểm tra' %}selected{% endif %}>Đang kiểm tra</option>
+                            <option value="Đang sửa chữa" {% if trang_thai==
+                            'Đang sửa chữa' %}selected{% endif %}>Đang sửa chữa</option>
+                            <option value="Đã sửa xong" {% if trang_thai==
+                            'Đã sửa xong' %}selected{% endif %}>Đã sửa xong</option>
+                            <option value="Đã thanh toán" {% if trang_thai==
+                            'Đã thanh toán' %}selected{% endif %}>Đã thanh toán</option>
+                            <option value="Đã hủy" {% if trang_thai==
+                            'Đã hủy' %}selected{% endif %}>Đã hủy</option>
                         </select>
                     </div>
 
@@ -232,7 +226,9 @@
                                     {% endif %}
                                 </div>
                                 <div class="small text-muted fw-semibold">
-                                    <i class="bi bi-person-badge me-1"></i>{{ psc.ktvChinh.hoTenND if psc.ktvChinh else 'Chưa phân công' }}
+                                    <i class="bi bi-person-badge me-1"></i>{{ 'KTV: ' ~ psc.ktvChinh.hoTenND if
+                                    psc.ktvChinh else
+                                    'Chưa phân công' }}
                                 </div>
                             </div>
                         </div>
@@ -262,7 +258,8 @@
                         {% for idx in range(1, pages_psc + 1) %}
                         <li class="page-item {% if idx == current_page_psc %}active{% endif %}">
                             <a class="page-link"
-                               {% if idx == current_page_psc %}style="background-color: #45688e; border-color: #45688e;"{% else %}style="color: #45688e;"{% endif %}
+                               {% if idx== current_page_psc %}style="background-color: #45688e; border-color: #45688e;"
+                               {% else %}style="color: #45688e;" {% endif %}
                                href="{{ url_for('kyThuatVien_view', page_psc=idx, page_ptn=current_page_ptn if current_page_ptn > 1 else None, psc_id=psc_dang_chon.id if psc_dang_chon else None, kw=kw or None, trang_thai=trang_thai or None, ngay=ngay or None) }}">
                                 {{ idx }}
                             </a>
@@ -418,6 +415,19 @@
         </div>
     </div>
 
+    <!-- Thông báo Flash -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% for category, msg in messages %}
+    <div class="alert alert-{{ category }} alert-dismissible fade show py-2 text-center fw-semibold shadow-sm mb-3"
+         role="alert">
+        {{ msg }}
+        <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
     <!-- 2.3. Chi tiết sửa chữa và Báo giá dự kiến -->
     <div class="card shadow-sm mb-4">
         <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
@@ -469,7 +479,7 @@
                             <option value="{{ lk.id }}"
                                     data-ton="{{ lk.soLuongTonKho }}"
                                     {% if lk.soLuongTonKho <= 0 or lk.trangThai == 'Hết hàng' %}disabled{% endif %}>
-                                {{ lk.tenLK }} — {{ "{:,.0f}".format(lk.giaNiemYet).replace(',','.') }} VND (Tồn: {{ lk.soLuongTonKho }})
+                            {{ lk.tenLK }} — {{ "{:,.0f}".format(lk.giaNiemYet).replace(',','.') }} VND (Tồn: {{ lk.soLuongTonKho }})
                             </option>
                             {% endfor %}
                         </select>
@@ -711,7 +721,7 @@
         <div class="modal-content">
             <div class="modal-header" style="background-color: #45688e; color: #ffffff;">
                 <h5 class="modal-title fw-bold">
-                    <i class="bi bi-clipboard2-check me-2"></i>Xác nhận nhận sửa chữa (PTN #{{ ptn.id }})
+                    <i class="bi bi-clipboard2-check me-2"></i>Xác nhận nhận sửa chữa (PTN{{ ptn.id }})
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
                         aria-label="Đóng"></button>
@@ -750,11 +760,15 @@
                             </div>
                             <div class="col-6">
                                 <div class="text-muted">Thời gian tiếp nhận</div>
-                                <div class="fw-semibold">{{ ptn.ngayNhan.strftime('%H:%M %d/%m/%Y') if ptn.ngayNhan else '' }}</div>
+                                <div class="fw-semibold">{{ ptn.ngayNhan.strftime('%H:%M %d/%m/%Y') if ptn.ngayNhan else
+                                    '' }}
+                                </div>
                             </div>
                             <div class="col-12 mt-2">
                                 <div class="text-muted mb-1">Mô tả lỗi / Tình trạng xe</div>
-                                <div class="p-2 rounded bg-white border" style="white-space: pre-wrap;">{{ ptn.loiMoTa }}</div>
+                                <div class="p-2 rounded bg-white border" style="white-space: pre-wrap;">{{ ptn.loiMoTa
+                                    }}
+                                </div>
                             </div>
                         </div>
                     </div>
