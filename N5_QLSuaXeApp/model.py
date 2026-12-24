@@ -39,6 +39,12 @@ class VaiTroPhanCong(str, PyEnum):
     KTV_CHINH = 'KTV chính'
     KTV_PHU = 'KTV phụ'
 
+class PhuongThucThanhToan(str, PyEnum):
+    TIEN_MAT = 'Tiền mặt'
+    CHUYEN_KHOAN = 'Chuyển khoản'
+    MOMO = 'MoMo'
+    VNPAY = 'VNPay'
+
 class NguoiDung(BaseModel):
     hoTenND = Column(String(100), nullable=False)
     soDT = Column(String(15), nullable=False, unique=True)
@@ -55,6 +61,9 @@ class NguoiDung(BaseModel):
     dsPhieuTiepNhan = relationship('PhieuTiepNhan', backref='nhanVienTiepNhan', lazy=True)
 
     dsPhanCongSuaChua = relationship('PhanCongSuaChua', backref='kyThuatVien', lazy=True)
+
+    #QH: 1-N (Thu ngân lập nhiều hóa đơn thanh toán)
+    dsHoaDonThanhToan = relationship('HoaDonThanhToan', backref='thuNgan', lazy=True)
 
     #Chỉ có 1 bộ quy định
     quyDinh = relationship('QuyDinh', backref='quanLy', lazy=True, uselist=False)
@@ -106,9 +115,16 @@ class PhieuSuaChua(BaseModel):
 
     phanCongSuaChua = relationship('PhanCongSuaChua', backref='phieuSuaChua', lazy=True, cascade='all, delete-orphan')
     dsChiTietSuaChua = relationship('ChiTietSuaChua', backref='phieuSuaChua', lazy=True, cascade='all, delete-orphan')
+    hoaDonThanhToan = relationship('HoaDonThanhToan', backref='phieuSuaChua', lazy=True, uselist=False)
 
     def capNhatTrangThai(self, trangThaiMoi):
         self.trangThai = trangThaiMoi
+
+    def tinhTongTienCong(self):
+        return sum((ct.donGiaHMThucTe or 0) for ct in self.dsChiTietSuaChua)
+
+    def tinhTongTienLinhKien(self):
+        return sum((ct.soLuongLKSuDung or 0) * (ct.donGiaLKThucTe or 0) for ct in self.dsChiTietSuaChua)
 
     @property
     def ktvChinh(self):
@@ -156,6 +172,24 @@ class ChiTietSuaChua(BaseModel):
     @property
     def thanhTien(self):
         return (self.donGiaHMThucTe or 0) + (self.soLuongLKSuDung or 0) * (self.donGiaLKThucTe or 0)
+
+class HoaDonThanhToan(BaseModel):
+    phuongThucThanhToan = Column(String(50), nullable=False, default=PhuongThucThanhToan.TIEN_MAT.value)
+    ngayThanhToan = Column(DateTime, nullable=False, default=datetime.now)
+    thueVAT = Column(Float, nullable=False, default=0)
+    tongTienCong = Column(Float, nullable=False, default=0)
+    tongTienLinhKien = Column(Float, nullable=False, default=0)
+    tienVAT = Column(Float, nullable=False, default=0)
+    tongTien = Column(Float, nullable=False, default=0)
+    maGD = Column(String(100), nullable=True)
+
+    phieuSuaChua_id = Column(Integer, ForeignKey(PhieuSuaChua.id), nullable=False, unique=True)
+    # Cho phép NULL để sau này khách hàng tự thanh toán online không cần qua thu ngân
+    thuNgan_id = Column(Integer, ForeignKey(NguoiDung.id), nullable=True)
+
+    def tinhTongTien(self):
+        tamTinh = (self.tongTienCong or 0) + (self.tongTienLinhKien or 0)
+        return tamTinh + (self.tienVAT or 0)
 
 class QuyDinh(BaseModel):
     thueVAT = Column(Float, default=0)

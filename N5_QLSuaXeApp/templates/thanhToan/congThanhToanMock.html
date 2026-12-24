@@ -1,0 +1,94 @@
+{% extends 'layout/base_user.html' %}
+
+{% block title %}Cổng thanh toán trực tuyến - Trung tâm sửa xe Hão Chèn{% endblock %}
+
+{% block page_title %}Cổng thanh toán trực tuyến ({{ phuong_thuc }}){% endblock %}
+{% block page_subtitle %}Xác thực giao dịch trực tuyến cho phiếu sửa chữa PSC{{ psc.id }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header text-white d-flex justify-content-between align-items-center py-2"
+                 style="background-color: #45688e;">
+                <span class="fw-bold">
+                    <i class="bi bi-shield-lock me-1"></i>Cổng thanh toán {{ phuong_thuc }} (Chế độ mô phỏng Sandbox)
+                </span>
+                <span class="badge bg-warning text-dark">Chờ xác nhận giao dịch</span>
+            </div>
+
+            <div class="card-body p-4 bg-light">
+                <div class="row g-4 align-items-center">
+                    <div class="col-12 col-md-5 text-center">
+                        <div class="p-3 bg-white border rounded shadow-sm d-inline-block">
+                            <img src="{{ qr_url }}"
+                                 alt="Mã QR thanh toán"
+                                 class="img-fluid"
+                                 style="max-width: 210px;">
+                        </div>
+                        <div class="small text-muted mt-2">
+                            Quét mã bằng ứng dụng {{ phuong_thuc }} hoặc chọn kết quả kiểm thử bên phải
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-md-7">
+                        <div class="p-3 bg-white border rounded mb-3 small">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Mã phiếu sửa chữa:</span>
+                                <strong style="color: #45688e;">PSC{{ psc.id }}</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Biển số xe:</span>
+                                <strong>{{ psc.phieuTiepNhan.xe.bienSo }}</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Khách hàng:</span>
+                                <strong>{{ psc.phieuTiepNhan.xe.khachHang.hoTenND }}</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Nội dung giao dịch:</span>
+                                <strong>{{ noi_dung_ck }}</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Mã giao dịch dự kiến:</span>
+                                <strong class="text-secondary">{{ ma_gd_de_xuat }}</strong>
+                            </div>
+                            <hr class="my-2">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold">Tổng số tiền thanh toán:</span>
+                                <span class="fw-bold fs-5 text-danger">
+                                    {{ "{:,.0f}".format(chi_phi.tong_thanh_toan or 0).replace(',', '.') }} VND
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <!-- Luồng B4.1: Giao dịch thành công kèm mã giao dịch -->
+                            <a href="{{ url_for('thanh_toan_callback', gateway='mock', status='success', psc_id=psc.id, phuong_thuc=phuong_thuc, ma_gd=ma_gd_de_xuat) }}"
+                               class="btn btn-success fw-bold py-2">
+                                <i class="bi bi-check-circle-fill me-1"></i>Xác nhận thanh toán thành công
+                            </a>
+
+                            <!-- Luồng B4.2: Mô phỏng lỗi giao dịch hoặc hết thời gian chờ -->
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <a href="{{ url_for('thanh_toan_callback', gateway='mock', status='failed', psc_id=psc.id, phuong_thuc=phuong_thuc) }}"
+                                       class="btn btn-outline-danger fw-semibold w-100 py-2">
+                                        <i class="bi bi-x-circle me-1"></i>Giao dịch thất bại
+                                    </a>
+                                </div>
+                                <div class="col-6">
+                                    <a href="{{ url_for('thanh_toan_callback', gateway='mock', status='timeout', psc_id=psc.id, phuong_thuc=phuong_thuc) }}"
+                                       class="btn btn-outline-warning text-dark fw-semibold w-100 py-2">
+                                        <i class="bi bi-hourglass-bottom me-1"></i>Hết thời gian chờ
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

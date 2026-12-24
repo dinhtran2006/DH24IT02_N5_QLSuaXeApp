@@ -83,7 +83,7 @@
                     <tr>
                         <td>{{ loop.index }}</td>
                         <td>{{ hm.tenHM }}</td>
-                        <td class="text-end fw-semibold">{{ hm.tienCong }} VND</td>
+                        <td class="text-end fw-semibold">{{ "{:,.0f}".format(hm.tienCong or 0).replace(',', '.') }} VND</td>
                     </tr>
                     {% endfor %}
                     {% else %}
@@ -146,7 +146,7 @@
                     <tr>
                         <td>{{ loop.index }}</td>
                         <td>{{ lk.tenLK }}</td>
-                        <td class="text-end fw-semibold">{{ lk.giaNiemYet }} VND</td>
+                        <td class="text-end fw-semibold">{{ "{:,.0f}".format(lk.giaNiemYet or 0).replace(',', '.') }} VND</td>
                     </tr>
                     {% endfor %}
                     {% else %}

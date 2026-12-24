@@ -1,0 +1,32 @@
+body {
+    background-color: #f4f6f9;
+    font-size: 14px;
+}
+.invoice-paper {
+    max-width: 820px;
+    margin: 24px auto;
+    background: #ffffff;
+    border: 1px solid #d0dfef;
+    border-radius: 8px;
+    padding: 32px 36px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+.invoice-title {
+    color: #45688e;
+    letter-spacing: 0.5px;
+}
+@media print {
+    body {
+        background: #ffffff !important;
+    }
+    .no-print {
+        display: none !important;
+    }
+    .invoice-paper {
+        margin: 0;
+        border: none;
+        box-shadow: none;
+        padding: 12px;
+        max-width: 100%;
+    }
+}

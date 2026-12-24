@@ -1,0 +1,16 @@
+/* Kiểu nút chọn phương thức thanh toán đồng bộ tông xanh */
+.payment-tab-btn {
+    color: #45688e;
+    background-color: #ffffff;
+    border: 1.5px solid #93b0d0;
+    transition: all 0.2s ease;
+}
+.payment-tab-btn:hover {
+    background-color: #eef4fa;
+    color: #45688e;
+}
+.payment-tab-btn.active {
+    background-color: #93b0d0 !important;
+    border-color: #45688e !important;
+    color: #ffffff !important;
+}

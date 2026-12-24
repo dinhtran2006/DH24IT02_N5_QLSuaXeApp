@@ -86,7 +86,7 @@ class HangMucView(BaseAdminView):
     column_labels = {
         'id': 'Mã hạng mục',
         'tenHM': 'Tên hạng mục',
-        'tienCong': 'Tiền công (VNĐ)',
+        'tienCong': 'Tiền công (VND)',
         'trangThai': 'Trạng thái'
     }
 
@@ -122,7 +122,7 @@ class LinhKienView(BaseAdminView):
     column_labels = {
         'id': 'Mã linh kiện',
         'tenLK': 'Tên linh kiện',
-        'giaNiemYet': 'Giá niêm yết (VNĐ)',
+        'giaNiemYet': 'Giá niêm yết (VND)',
         'soLuongTonKho': 'Số lượng tồn kho',
         'trangThai': 'Trạng thái'
     }
@@ -214,13 +214,20 @@ class StatsView(AuthenticatedBaseView):
         tu_ngay = (request.args.get('tu_ngay') or '').strip()
         den_ngay = (request.args.get('den_ngay') or '').strip()
         loai_xe = (request.args.get('loai_xe') or '').strip()
-        ky = (request.args.get('ky') or 'thang').strip()
         context = {}
 
         if loai == 'doanh-thu':
-            pass
+            ky = request.args.get('ky') or 'thang'
+            dt_tong, dt_rows, ds_phieu_sua_chua, phan_trang = dao.stats_doanh_thu(
+                tu_ngay, den_ngay, ky=ky, trang=page
+            )
+            context = {
+                'dt_tong': dt_tong,
+                'dt_rows': dt_rows,
+                'ds_phieu_sua_chua': ds_phieu_sua_chua,
+                'phan_trang': phan_trang
+            }
         elif loai == 'tiep-nhan':
-
             tn_tong, ds_phieu_tiep_nhan, phan_trang = dao.stats_ty_le_loai_xe(tu_ngay, den_ngay, trang=page)
             context = {
                 'tn_tong': tn_tong,
