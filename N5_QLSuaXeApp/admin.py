@@ -209,8 +209,8 @@ class QuyDinhView(BaseAdminView):
         soXeToiDa = form.soXeToiDa.data
         thueVAT = form.thueVAT.data
 
-        if thueVAT is None or thueVAT < 0:
-            raise ValidationError('Thuế VAT không hợp lệ! Vui lòng kiểm tra lại!')
+        if thueVAT is None or thueVAT < 0 or thueVAT > 1:
+            raise ValidationError('Thuế VAT không hợp lệ! Vui lòng kiểm tra lại! (Thuế VAT phải lớn hơn 0 và nhỏ hơn hoặc bằng 1)')
         if soXeToiDa is None or soXeToiDa <= 0:
             raise ValidationError('Số xe tối đa không hợp lệ! Vui lòng kiểm tra lại!')
 
