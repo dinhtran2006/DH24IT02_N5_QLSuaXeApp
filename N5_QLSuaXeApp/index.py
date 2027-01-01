@@ -112,8 +112,12 @@ def login_process():
 # Gắn login require ở đây chỉ để đúng với nghiệp vụ đã login thì mới có logout (An toàn sau này mở rộng)
 @login_required
 def logout_process():
+    is_admin_portal = (
+            current_user.role == TaiKhoanRole.ADMIN
+            or bool(request.referrer and '/admin' in request.referrer)
+    )
     logout_user()
-    return redirect('/login')
+    return redirect('/admin' if is_admin_portal else '/login')
 
 
 @app.route('/register')
