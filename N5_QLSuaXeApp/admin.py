@@ -164,13 +164,15 @@ class LinhKienView(BaseAdminView):
 
         #Xử lý nếu nhập số lượng nhỏ hơn 0
         soLuongLK = model.soLuongTonKho
-        if soLuongLK is None or soLuongLK <= 0:
-            raise ValidationError('Số lượng linh kiện phải lớn hơn 0!')
-
         if is_created:
+            if soLuongLK is None or soLuongLK <= 0:
+                raise ValidationError('Số lượng linh kiện khi tạo mới phải lớn hơn 0!')
             model.trangThai = 'Đang kinh doanh'
-        elif (model.trangThai or '').lower() != 'ngừng kinh doanh':
-            model.trangThai = 'Đang kinh doanh'
+        else:
+            if soLuongLK is None or soLuongLK < 0:
+                raise ValidationError('Số lượng linh kiện không hợp lệ!')
+            if (model.trangThai or '').strip().lower() != 'ngừng kinh doanh':
+                model.trangThai = 'Hết hàng' if soLuongLK == 0 else 'Đang kinh doanh'
 
 class QuyDinhView(BaseAdminView):
     column_list = ['thueVAT', 'soXeToiDa', 'ngayThayDoi', 'quanLy.taiKhoan.username']
