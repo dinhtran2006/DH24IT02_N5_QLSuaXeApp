@@ -72,6 +72,7 @@ admin = Admin(app=app, name="TrungTamSuaXeChenHao-Admin", index_view=MyAdminInde
 
 class HangMucView(BaseAdminView):
     column_list = ['id', 'tenHM', 'tienCong', 'trangThai']
+    form_columns = ['tenHM', 'tienCong', 'trangThai']
     # Mặc định cột khóa chính không cho sort nên phải khai báo đc sort
     column_sortable_list = ['id', 'tenHM', 'tienCong', 'trangThai']
     column_searchable_list = ['tenHM']
@@ -98,6 +99,12 @@ class HangMucView(BaseAdminView):
         ]
     }
 
+    def create_form(self, obj=None):
+        form = super().create_form(obj)
+        if hasattr(form, 'trangThai'):
+            del form.trangThai
+        return form
+
     def on_model_change(self, form, model, is_created):
         tenHM = form.tenHM.data
         if tenHM is None or not tenHM.strip():
@@ -107,9 +114,13 @@ class HangMucView(BaseAdminView):
         if tienCong is None or tienCong < 0:
             raise ValidationError('Giá trị cho tiền công không hợp lệ!')
 
+        if is_created:
+            model.trangThai = 'Đang kinh doanh'
+
 
 class LinhKienView(BaseAdminView):
     column_list = ['id', 'tenLK', 'giaNiemYet', 'soLuongTonKho', 'trangThai']
+    form_columns = ['tenLK', 'giaNiemYet', 'soLuongTonKho', 'trangThai']
     column_sortable_list = ['id', 'tenLK', 'giaNiemYet', 'soLuongTonKho', 'trangThai']
     column_searchable_list = ['tenLK']
     column_filters = ['tenLK', 'giaNiemYet']
@@ -135,6 +146,12 @@ class LinhKienView(BaseAdminView):
         ]
     }
 
+    def create_form(self, obj=None):
+        form = super().create_form(obj)
+        if hasattr(form, 'trangThai'):
+            del form.trangThai
+        return form
+
     # Xử lý trạng thái hợp lý khi thêm linh kiện
     def on_model_change(self, form, model, is_created):
         tenLK = form.tenLK.data
@@ -147,14 +164,13 @@ class LinhKienView(BaseAdminView):
 
         #Xử lý nếu nhập số lượng nhỏ hơn 0
         soLuongLK = model.soLuongTonKho
-        if soLuongLK is None or soLuongLK < 0:
-            raise ValidationError('Số lượng linh kiện không hợp lệ!')
+        if soLuongLK is None or soLuongLK <= 0:
+            raise ValidationError('Số lượng linh kiện phải lớn hơn 0!')
 
-        #Tránh để trống ô là None, model.soLuongTonKho chỉ lấy giá trị hợp lệ
-        qty = soLuongLK or 0
-
-        if (model.trangThai or '').lower() != "ngừng kinh doanh":
-            model.trangThai = "Hết hàng" if qty == 0 else "Đang kinh doanh"
+        if is_created:
+            model.trangThai = 'Đang kinh doanh'
+        elif (model.trangThai or '').lower() != 'ngừng kinh doanh':
+            model.trangThai = 'Đang kinh doanh'
 
 class QuyDinhView(BaseAdminView):
     column_list = ['thueVAT', 'soXeToiDa', 'ngayThayDoi', 'quanLy.taiKhoan.username']
